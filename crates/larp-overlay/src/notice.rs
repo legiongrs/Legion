@@ -32,7 +32,8 @@ impl Notice {
         let layout = self.layout(most);
         let Size { width, height } = layout.size;
         let mut canvas = Canvas::panel(layout.size, scale, theme.bg, opacity);
-        canvas.outline(Rect::new(0.0, 0.0, width, height), 10.0, 1.0, theme.line);
+        canvas.fill(Rect::new(0.0, 0.0, width, 2.5), theme.accent);
+        canvas.outline(Rect::new(0.0, 0.0, width, height), 4.0, 1.0, theme.line_strong);
         if matches!(self, Self::Warning { .. }) {
             warning_icon(&mut canvas, theme, height);
         }
@@ -50,7 +51,7 @@ impl Notice {
         if let Some((rect, fraction)) = layout.meter {
             widgets::meter(&mut canvas, theme, rect, fraction, true);
         }
-        canvas.finish(10.0)
+        canvas.finish(4.0)
     }
 
     fn layout(&self, most: f32) -> Layout<'_> {

@@ -3083,10 +3083,69 @@ extern "system" fn mip_add_entry(job: u64, texinfo: u64, target: u64, prio: u64)
     outcome
 }
 
+static MOTION_STATE_ADDR: AtomicUsize = AtomicUsize::new(0);
+static NATIVE_SPEED_THRESHOLD_BITS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static SPEED_DEMOTE_LOGGED: AtomicBool = AtomicBool::new(false);
+
+fn tex_speed_demote_disabled() -> bool {
+    matches!(
+        std::env::var("LEGION_TEX_SPEED_DEMOTE").ok().as_deref().map(str::trim),
+        Some("0" | "off" | "false" | "no" | "OFF" | "FALSE" | "NO")
+    )
+}
+
+/// Legion Patch: when `LEGION_TEX_SPEED_DEMOTE=off` is set, raise GTA VI's
+/// `g_tex_stream_speed_threshold_q` (`motion + 0x30`, default 28.0 m/s) to
+/// 999.0 while VRAM and RAM are healthy so fast driving keeps sharp road
+/// textures. Automatically restores the native threshold under memory pressure.
+#[inline]
+fn apply_tex_speed_demote_policy() {
+    let motion = MOTION_STATE_ADDR.load(Ordering::Relaxed);
+    if motion == 0 {
+        return;
+    }
+    const SPEED_THRESHOLD_OFF: usize = 0x30;
+    const HIGH_THRESHOLD: f32 = 999.0;
+    let ptr = (motion + SPEED_THRESHOLD_OFF) as *mut f32;
+    // SAFETY: `motion` is the verified build-specific streaming motion struct
+    // (`MipCounts::motion` = 0x98D_7800 on GTA VI 1.0.2.1), accessed on the
+    // title's own texture streaming thread during `tex_mip_request_eligible_q`.
+    let current = unsafe { ptr.read_unaligned() };
+    if current.is_finite() && current > 0.0 && current < 500.0 {
+        let _ = NATIVE_SPEED_THRESHOLD_BITS.compare_exchange(
+            0,
+            current.to_bits(),
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+        );
+    }
+    let under_pressure = larp_gpu::frame::mip_limits::under_pressure();
+    if !under_pressure {
+        if current < HIGH_THRESHOLD {
+            // SAFETY: same verified writable `.data` f32 slot.
+            unsafe { ptr.write_unaligned(HIGH_THRESHOLD) };
+            if !SPEED_DEMOTE_LOGGED.swap(true, Ordering::Relaxed) {
+                let native = f32::from_bits(NATIVE_SPEED_THRESHOLD_BITS.load(Ordering::Relaxed));
+                tracing::info!(
+                    from = native,
+                    to = HIGH_THRESHOLD,
+                    "legion: high-speed road texture demote disabled (LEGION_TEX_SPEED_DEMOTE=off)"
+                );
+            }
+        }
+    } else if current >= HIGH_THRESHOLD {
+        let saved = NATIVE_SPEED_THRESHOLD_BITS.load(Ordering::Relaxed);
+        let restore = if saved != 0 { f32::from_bits(saved) } else { 28.0 };
+        // SAFETY: restoring the title's own native speed threshold under memory pressure.
+        unsafe { ptr.write_unaligned(restore) };
+    }
+}
+
 /// In place of `tex_mip_request_eligible_q(class, slot, job, target,
 /// force)`: the fifth argument is on the stack and is passed on there;
 /// the result is al.
 extern "system" fn mip_eligible(class: u32, slot: u16, job: *const u32, target: u8, force: u8) -> u8 {
+    apply_tex_speed_demote_policy();
     // SAFETY: the function as it was (`mip_counts`).
     let original: extern "system" fn(u32, u16, *const u32, u8, u8) -> u8 = unsafe { mip_original(0) };
     let local;
@@ -3209,17 +3268,26 @@ extern "system" fn mip_set_band(owner: u64, band: u64) -> u64 {
     original(owner, band)
 }
 
-/// Install one eligibility detour for adaptive limits and/or diagnostics.
-/// Only diagnostics follow the other decisions. Call before the title runs.
+/// Install one eligibility detour for adaptive limits, Legion speed-demote
+/// control, and/or diagnostics. Only diagnostics follow the other decisions.
+/// Call before the title runs.
 pub fn mip_counts(blake3_hex: &str, base: usize) {
     let adaptive = std::env::var("LARP_ADAPTIVE_MIP_LIMITS").as_deref() == Ok("1");
-    if !adaptive && !cfg!(feature = "diagnostics") {
+    let no_speed_demote = tex_speed_demote_disabled();
+    if !adaptive && !no_speed_demote && !cfg!(feature = "diagnostics") {
         return;
     }
     let Some(m) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.mip_counts) else {
         tracing::warn!("hook: no mip eligibility hook for this build, keeping native limits");
         return;
     };
+    if no_speed_demote && m.motion != 0 {
+        MOTION_STATE_ADDR.store(base + m.motion, Ordering::Relaxed);
+        tracing::info!(
+            motion = format_args!("title+{:#x}", m.motion),
+            "legion: high-speed road texture demote bypass armed (LEGION_TEX_SPEED_DEMOTE=off)"
+        );
+    }
     #[cfg(feature = "diagnostics")]
     larp_hle::texevents::mips::hooked(larp_hle::texevents::mips::Globals {
         slots: base + m.slots,

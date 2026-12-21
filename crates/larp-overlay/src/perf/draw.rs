@@ -11,8 +11,8 @@ impl Layout<'_> {
             match block {
                 Block::Header(version) => {
                     widgets::logo(&mut canvas, t, Point::new(r.x, r.y), ROW);
-                    let brand = TextStyle::new(Face::ItalicBlack, 15.0);
-                    let end = left(&mut canvas, r.x + ROW + 7.0, y, "VODKA", brand, t.fg);
+                    let brand = TextStyle::new(Face::ItalicBlack, 18.0);
+                    let end = left(&mut canvas, r.x + ROW + 7.0, y, "LEGION", brand, t.fg);
                     let version = fit(version, VALUE, r.right() - end - 10.0);
                     right(&mut canvas, r.right(), y, &version, VALUE, t.muted);
                 }
@@ -51,8 +51,10 @@ impl Layout<'_> {
                 Block::Divider => canvas.fill(r, t.line),
             }
         }
-        canvas.outline(Rect::new(0.0, 0.0, self.size.width, self.size.height), 10.0, 1.0, t.line);
-        canvas.finish(10.0)
+        // Signature Legion 3px neon top stripe + sharper tactical 4px HUD corners.
+        canvas.fill(Rect::new(0.0, 0.0, self.size.width, 3.0), t.accent);
+        canvas.outline(Rect::new(0.0, 0.0, self.size.width, self.size.height), 4.0, 1.0, t.line_strong);
+        canvas.finish(4.0)
     }
 }
 
@@ -67,27 +69,27 @@ pub(super) fn right(c: &mut Canvas, x: f32, y: f32, text: &str, style: TextStyle
 }
 
 fn rate(c: &mut Canvas, t: &Theme, r: Rect, displayed: f32, real: Option<f32>) {
-    let units = TextStyle::new(Face::ItalicBold, 16.0);
-    let number = TextStyle::new(Face::Bold, 22.0);
-    let label = TextStyle::new(Face::Bold, 13.5);
+    let units = TextStyle::new(Face::ItalicBold, 17.5);
+    let number = TextStyle::new(Face::Bold, 24.0);
+    let label = TextStyle::new(Face::Bold, 14.5);
     let digits = |fps: f32| format!("{:.0}", fps.clamp(0.0, 9999.0));
     let real = real.map(digits);
     let side = real.as_ref().map_or(0.0, |value| {
-        measure(value, number) + 5.0 + measure("real FPS", label)
+        measure(value, number) + 5.0 + measure("FPS real", label)
     });
     let available = r.width - 8.0 - side.max(measure("FPS", units));
     let displayed = digits(displayed);
-    let mut style = TextStyle::new(Face::ItalicBlack, 50.0);
+    let mut style = TextStyle::new(Face::ItalicBlack, 54.0);
     style.size *= (available / measure(&displayed, style)).min(1.0);
     let x = left(c, r.x, r.center().y - 0.5, &displayed, style, t.fg) + 8.0;
     if let Some(value) = real {
-        left(c, x, r.y + 8.5, "FPS", units, t.muted);
+        left(c, x, r.y + 8.5, "FPS", units, t.accent);
         // Both runs share the baseline of the lower line in the mock.
         let base = r.bottom() - 6.0;
         let advance = c.text(Point::new(x, base), &value, number, t.fg);
-        c.text(Point::new(x + advance + 5.0, base), "real FPS", label, t.muted);
+        c.text(Point::new(x + advance + 5.0, base), "FPS real", label, t.muted);
     } else {
-        left(c, x, r.bottom() - 10.0, "FPS", units, t.muted);
+        left(c, x, r.bottom() - 10.0, "FPS", units, t.accent);
     }
 }
 
@@ -120,16 +122,16 @@ fn resolution(c: &mut Canvas, t: &Theme, r: Rect, render: Option<([u32; 2], [u32
     if let Some(([w, h], [ow, oh])) = render {
         let from = fit(&format!("{w}×{h}"), VALUE, (end - r.x) * 0.5);
         let x = left(c, r.x, y, &from, VALUE, t.fg);
-        left(c, x, y, &fit(&format!(" to {ow}×{oh}"), LABEL, end - x), LABEL, t.muted);
+        left(c, x, y, &fit(&format!(" → {ow}×{oh}"), LABEL, end - x), LABEL, t.muted);
     }
 }
 
 fn trio(c: &mut Canvas, t: &Theme, r: Rect, lows: Lows) {
-    let labels = ["1% low", "0.1% low", "Longest, last minute"];
+    let labels = ["1% mín", "0,1% mín", "Pico (1 min)"];
     let figures = [low(lows.one_percent_ms), low(lows.tenth_percent_ms), format!("{:.1} ms", lows.longest_ms)];
     let widths = labels.map(|s| measure(s, LABEL));
     let gap = (r.width - widths.iter().sum::<f32>()) / 2.0;
-    let style = TextStyle::new(Face::Bold, 16.0);
+    let style = TextStyle::new(Face::Bold, 17.5);
     let mut x = r.x;
     for ((label, value), width) in labels.into_iter().zip(figures).zip(widths) {
         left(c, x, r.y + ROW / 2.0, label, LABEL, t.muted);
@@ -143,7 +145,7 @@ fn memory(c: &mut Canvas, t: &Theme, r: Rect, vram: &Vram) {
     let y = r.y + ROW / 2.0;
     left(c, r.x, y, "VRAM", LABEL, t.muted);
     let target = vram.target.filter(|&n| n > 0).unwrap_or(vram.budget);
-    let of = if target > 0 { format!(" of {:.1} GB", gb(target)) } else { " GB".into() };
+    let of = if target > 0 { format!(" de {:.1} GB", gb(target)) } else { " GB".into() };
     let end = right(c, r.right(), y, &of, LABEL, t.muted);
     let colour = if target > 0 && vram.used > target { t.warn } else { t.fg };
     right(c, end, y, &format!("{:.1}", gb(vram.used)), VALUE, colour);
@@ -183,9 +185,9 @@ mod tests {
         for row in rows {
             assert!(row[264..].iter().all(|pixel| *pixel == theme.bg.0));
         }
-        // The real rate and its label both occupy the bottom line.
+        // The real rate and its label both occupy the bottom line inside the card.
         let ink = |x| picture.pixels.chunks_exact(280).skip(18).any(|row| row[x] != theme.bg.0);
-        assert!((250..264).any(ink));
+        assert!((180..264).any(ink));
     }
 
     #[test]

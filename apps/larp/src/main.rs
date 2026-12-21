@@ -75,15 +75,17 @@ fn tune_allocator() {
 }
 
 /// The build's identity (`build.rs` `build_id`), kept in the executable as
-/// `VODKA-BUILD-ID:<id>;` for the release script to check and logged at start.
+/// `LEGION-BUILD-ID:<id>;` for the build script to check and logged at start.
 #[used]
-static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+static BUILD_ID: &str = concat!("LEGION-BUILD-ID:", env!("LEGION_BUILD_ID"), ";");
+
+const LEGION_VERSION: &str = "0.4.0";
 
 #[derive(Parser)]
 #[command(
-    name = "vodka",
-    version,
-    about = "VODKA - Run an Xbox Series title natively on Windows"
+    name = "legion",
+    version = "0.4.0 (base VODKA 0.8.1)",
+    about = "Legion - Custom Xbox Series runtime on Windows (based on VODKA / LarpCity, GPL-3.0)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -267,7 +269,7 @@ enum Command {
     /// Show the paths the environment gives (`LARP_GAME_DIR`,
     /// `LARP_CACHE_DIR`, `LARP_DATA_DIR`) and check them.
     Config,
-    /// Configure the NVIDIA shader heap for VODKA.
+    /// Configure the NVIDIA shader heap for Legion (based on VODKA).
     /// Returns 0 on success, 1 on failure, 2 if administrator rights are
     /// required, or 3 if no NVIDIA driver settings are available.
     // VILauncher reports the hyphenated spelling (#668).
@@ -287,11 +289,42 @@ enum Console {
     SeriesS,
 }
 
+#[cfg(windows)]
+fn apply_process_priority() {
+    const ABOVE_NORMAL_PRIORITY_CLASS: u32 = 0x0000_8000;
+    const HIGH_PRIORITY_CLASS: u32 = 0x0000_0080;
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn SetPriorityClass(process: *mut std::ffi::c_void, priority_class: u32) -> i32;
+    }
+    let raw = std::env::var("LEGION_PRIORITY").ok();
+    let Some((class, label)) = raw.as_deref().map(str::trim).and_then(|v| {
+        if v.eq_ignore_ascii_case("above") || v.eq_ignore_ascii_case("above_normal") || v == "1" {
+            Some((ABOVE_NORMAL_PRIORITY_CLASS, "above_normal"))
+        } else if v.eq_ignore_ascii_case("high") || v == "2" {
+            Some((HIGH_PRIORITY_CLASS, "high"))
+        } else {
+            None
+        }
+    }) else {
+        return;
+    };
+    // SAFETY: GetCurrentProcess returns a valid pseudo-handle for this process.
+    let ok = unsafe { SetPriorityClass(GetCurrentProcess(), class) } != 0;
+    if ok {
+        tracing::info!(priority = label, "legion: Windows process priority set (LEGION_PRIORITY)");
+    } else {
+        tracing::warn!(priority = label, "legion: failed to set Windows process priority");
+    }
+}
+
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
-    larp_gpu::overlay::set_version(env!("CARGO_PKG_VERSION"));
+    larp_gpu::overlay::set_version(concat!("0.4.0 · ", env!("LEGION_TARGET_CPU")));
     larp_core::logging::init();
+    #[cfg(windows)]
+    apply_process_priority();
     struct LogFlushGuard;
     impl Drop for LogFlushGuard {
         fn drop(&mut self) {
@@ -317,9 +350,11 @@ fn main() -> Result<()> {
     std::hint::black_box("VODKA-CPU:x86-64-v3;");
     // Logs the whole marker so link-time optimisation cannot drop its text.
     tracing::info!(
-        version = env!("CARGO_PKG_VERSION"),
+        version = LEGION_VERSION,
+        base = env!("CARGO_PKG_VERSION"),
+        target_cpu = env!("LEGION_TARGET_CPU"),
         build = std::hint::black_box(BUILD_ID),
-        "vodka build"
+        "legion build"
     );
     larp_tracy::thread_name("larp-main");
     larp_tracy::wait_for_profiler();

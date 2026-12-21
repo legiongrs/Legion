@@ -2469,24 +2469,24 @@ impl ProgressWindow {
         if waiting == 0 {
             self.last = Activity::default();
             if of == 0 || listing {
-                return ProgressText { headline: "Checking the shader cache", detail: None, meter: false };
+                return ProgressText { headline: "Verificando cache de shaders", detail: None, meter: false };
             }
-            return ProgressText { headline: "Finishing up", detail: None, meter: true };
+            return ProgressText { headline: "Finalizando", detail: None, meter: true };
         }
         let loading = current.loading || self.last.loading;
         let work = current.work.max(self.last.work);
         self.last = current;
         let (headline, detail) = if loading {
             let detail = match work {
-                ProgressWork::Compiling => Some("Compiling missing shaders"),
-                ProgressWork::Building => Some("Preparing shaders"),
+                ProgressWork::Compiling => Some("Compilando shaders ausentes"),
+                ProgressWork::Building => Some("Preparando shaders"),
                 _ => None,
             };
-            ("Loading shaders from the cache", detail)
+            ("Carregando shaders do cache", detail)
         } else {
             let headline = match work {
-                ProgressWork::Compiling => "Compiling shaders",
-                ProgressWork::Building | ProgressWork::Preparing | ProgressWork::Unknown => "Preparing shaders",
+                ProgressWork::Compiling => "Compilando shaders",
+                ProgressWork::Building | ProgressWork::Preparing | ProgressWork::Unknown => "Preparando shaders",
             };
             (headline, None)
         };

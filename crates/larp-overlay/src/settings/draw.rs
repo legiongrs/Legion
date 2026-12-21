@@ -16,8 +16,10 @@ pub(super) fn panel(view: &SettingsView, theme: &Theme, scale: f32, opacity: u32
         info(&mut canvas, theme, view);
     }
     footer(&mut canvas, theme, view);
-    canvas.outline(PANEL, 10.0, 1.0, theme.line);
-    canvas.finish(10.0)
+    // Signature Legion 3px neon top stripe + tactical 4px HUD corners.
+    canvas.fill(Rect::new(0.0, 0.0, PANEL.width, 3.0), theme.accent);
+    canvas.outline(PANEL, 4.0, 1.0, theme.line_strong);
+    canvas.finish(4.0)
 }
 
 fn text(c: &mut Canvas, x: f32, y: f32, s: &str, style: TextStyle, colour: Rgb) -> f32 {
@@ -32,10 +34,14 @@ fn centred(c: &mut Canvas, rect: Rect, s: &str, style: TextStyle, colour: Rgb) {
 fn header(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     widgets::logo(c, t, Point::new(LOGO.x, LOGO.y), LOGO.width);
     for (i, rect) in tabs(view) {
+        let s = slab(rect);
         let colour = if i == view.tab {
-            widgets::accent_slab(c, t, slab(rect));
-            t.on_accent
+            c.rounded(s, 4.0, t.surface);
+            let bar = Rect::new(s.x + 8.0, s.bottom() - 3.0, (s.width - 16.0).max(0.0), 3.0);
+            c.fill(bar, t.accent);
+            t.fg
         } else if view.hover == Some(Target::Tab(i)) {
+            c.rounded(s, 4.0, t.panel);
             t.fg
         } else {
             t.muted
@@ -44,12 +50,12 @@ fn header(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     }
     let hover = view.hover == Some(Target::Close);
     if hover {
-        c.rounded(CLOSE, 7.0, t.surface);
+        c.rounded(CLOSE, 4.0, t.surface);
     }
-    let style = TextStyle::new(Face::SemiBold, 15.0);
+    let style = TextStyle::new(Face::SemiBold, 16.0);
     let y = CLOSE.center().y;
     let x = CLOSE.x + 10.0;
-    let width = text(c, x, y, "Close", style, if hover { t.fg } else { t.muted });
+    let width = text(c, x, y, "Fechar", style, if hover { t.fg } else { t.muted });
     widgets::key_cap(c, t, Point::new(x + width + 8.0, y), "Esc");
 }
 
@@ -60,14 +66,14 @@ fn lead(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     let middle = LEAD.center().y;
     let mut width = LEAD.width;
     if let Some(fps) = view.fps.filter(|v| v.is_finite() && *v >= 0.0) {
-        let unit = TextStyle::new(Face::ItalicBold, 14.0);
-        let number = TextStyle::new(Face::ItalicBlack, 32.0);
+        let unit = TextStyle::new(Face::ItalicBold, 15.5);
+        let number = TextStyle::new(Face::ItalicBlack, 35.0);
         let y = baseline(middle, number);
         let unit_x = LEAD.right() - measure("FPS", unit);
         let digits = format!("{fps:.0}");
         let x = unit_x - 6.0 - measure(&digits, number);
         c.text(Point::new(x, y), &digits, number, t.fg);
-        c.text(Point::new(unit_x, y), "FPS", unit, t.muted);
+        c.text(Point::new(unit_x, y), "FPS", unit, t.accent);
         width = x - EDGE - 16.0;
     }
     if let Some(limit) = &view.limiter {
@@ -179,18 +185,18 @@ fn row(c: &mut Canvas, t: &Theme, view: &SettingsView, i: usize, rect: Rect, set
 }
 
 fn card(c: &mut Canvas, t: &Theme, rect: Rect) {
-    c.surface(rect, 10.0, t.panel);
-    c.outline(rect, 10.0, 1.0, t.line);
+    c.surface(rect, 4.0, t.panel);
+    c.outline(rect, 4.0, 1.0, t.line);
 }
 
 fn vram(c: &mut Canvas, t: &Theme, memory: &Vram) {
     card(c, t, VRAM);
     let y = VRAM.y + 24.0;
     let bold = TextStyle::new(Face::Bold, BODY.size);
-    text(c, BAR.x, y, "VRAM in use", bold, t.fg);
+    text(c, BAR.x, y, "VRAM em uso", bold, t.fg);
     let gb = |bytes: u64| bytes as f64 / 1_073_741_824.0;
     let limit = memory.target.unwrap_or(memory.budget);
-    let suffix = if limit == 0 { " GB".into() } else { format!(" of {:.1} GB", gb(limit)) };
+    let suffix = if limit == 0 { " GB".into() } else { format!(" de {:.1} GB", gb(limit)) };
     let x = BAR.right() - measure(&suffix, BODY);
     let used = format!("{:.1}", gb(memory.used));
     text(c, x - measure(&used, bold), y, &used, bold, t.fg);
@@ -236,7 +242,7 @@ fn footer(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     c.fill(rule(FOOT.x, FOOT.y, FOOT.right()), t.line);
     let style = TextStyle::new(Face::SemiBold, 14.0);
     let y = FOOT.center().y;
-    let version = fit(&format!("VODKA {}", view.version), style, 240.0);
+    let version = fit(&format!("LEGION {}", view.version), style, 240.0);
     let left = EDGE + text(c, EDGE, y, &version, style, t.muted) + 22.0;
     let mut x = FOOT.right() - EDGE;
     for hint in view.hints.iter().rev() {

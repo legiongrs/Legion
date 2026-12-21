@@ -89,6 +89,44 @@ impl Theme {
         }
     }
 
+    /// Legion flagship theme: clean OLED graphite-black + crisp white + neon magenta (#ff1493).
+    pub const LEGION: Self = Self {
+        bg: Rgb::hex(0x0b0a0c),
+        panel: Rgb::hex(0x121014),
+        surface: Rgb::hex(0x1a161d),
+        hover: Rgb::hex(0x261e29),
+        line: Rgb::hex(0x2d222c),
+        line_strong: Rgb::hex(0x632248),
+        fg: Rgb::hex(0xf7f4f6),
+        muted: Rgb::hex(0xb2a6ae),
+        subtle: Rgb::hex(0x7a6e77),
+        accent: Rgb::hex(0xff1493),
+        on_accent: Rgb::hex(0x14040c),
+        ok: Rgb::hex(0x2ee6c5),
+        warn: Rgb::hex(0xfbbf24),
+        on_warn: Rgb::hex(0x1a1200),
+        danger: Rgb::hex(0xff4d6d),
+    };
+
+    /// Legion Wine theme: deep crimson-wine inspired directly by the Legion palm logo + #ff1493.
+    pub const LEGION_WINE: Self = Self {
+        bg: Rgb::hex(0x10050b),
+        panel: Rgb::hex(0x190811),
+        surface: Rgb::hex(0x240c19),
+        hover: Rgb::hex(0x331224),
+        line: Rgb::hex(0x42162e),
+        line_strong: Rgb::hex(0x881c55),
+        fg: Rgb::hex(0xffffff),
+        muted: Rgb::hex(0xd4a8be),
+        subtle: Rgb::hex(0x9c6c84),
+        accent: Rgb::hex(0xff1493),
+        on_accent: Rgb::hex(0x12030a),
+        ok: Rgb::hex(0x4ade80),
+        warn: Rgb::hex(0xffb84d),
+        on_warn: Rgb::hex(0x1a1200),
+        danger: Rgb::hex(0xff3864),
+    };
+
     pub const EMBER: Self = Self {
         bg: Rgb::hex(0x0c0b0a),
         panel: Rgb::hex(0x141210),
@@ -261,6 +299,8 @@ impl Theme {
             let key = key.trim().to_ascii_lowercase();
             if key == "preset" {
                 theme = match value.to_ascii_lowercase().as_str() {
+                    "legion" => Self::LEGION,
+                    "legion-wine" => Self::LEGION_WINE,
                     "ember" => Self::EMBER,
                     "obsidian" => Self::OBSIDIAN,
                     "paper" => Self::PAPER,
@@ -409,7 +449,7 @@ mod tests {
 
     #[test]
     fn preset_text_has_contrast_on_its_surfaces() {
-        for name in PRESETS {
+        for name in PRESETS.into_iter().chain(["legion", "legion-wine"]) {
             let theme = Theme::parse(name);
             assert!(theme.on_accent.contrast(theme.accent) >= 4.5, "{name}");
             assert!(theme.on_warn.contrast(theme.warn) >= 4.5, "{name}");

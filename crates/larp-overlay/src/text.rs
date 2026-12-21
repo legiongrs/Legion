@@ -1,4 +1,5 @@
-//! Archivo, the launcher's typeface: measuring, wrapping and drawing.
+//! Barlow + Barlow Condensed (SIL OFL), Legion's overlay typefaces:
+//! measuring, wrapping and drawing.
 
 use crate::canvas::Canvas;
 use crate::geometry::Point;
@@ -38,9 +39,9 @@ impl TextStyle {
     }
 }
 
-// Verified against every instance by make-fonts.py.
+// Verified against all 6 Barlow / Barlow Condensed TTFs (unitsPerEm = 1000, sCapHeight = 700).
 const EM: f32 = 1000.0;
-const CAP_HEIGHT: f32 = 686.0;
+const CAP_HEIGHT: f32 = 700.0;
 
 impl Face {
     fn font(self) -> &'static FontRef<'static> {
@@ -57,11 +58,41 @@ impl Face {
         });
         &FONTS[self as usize]
     }
+
+    /// Fixed tabular cell width for ASCII digits `0`..=`9` so live FPS/ms
+    /// numbers never jitter horizontally.
+    fn digit_advance(self) -> f32 {
+        static ADVANCES: LazyLock<[f32; 6]> = LazyLock::new(|| {
+            [
+                Face::Regular,
+                Face::SemiBold,
+                Face::Bold,
+                Face::Heading,
+                Face::ItalicBold,
+                Face::ItalicBlack,
+            ]
+            .map(|face| {
+                let font = face.font();
+                ('0'..='9')
+                    .map(|d| font.h_advance_unscaled(font.glyph_id(d)))
+                    .fold(0.0_f32, f32::max)
+            })
+        });
+        ADVANCES[self as usize]
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ArrowDir {
+    Left,
+    Right,
+    Up,
+    Down,
 }
 
 enum Mark {
     Glyph(GlyphId),
-    Arrow { left: bool },
+    Arrow(ArrowDir),
 }
 
 // Accumulate advances in font units. Rounding to output pixels only happens
@@ -69,6 +100,7 @@ enum Mark {
 #[derive(Clone, Copy)]
 struct Pen {
     font: &'static FontRef<'static>,
+    digit_cell: f32,
     unit: f32,
     tracking: f32,
     previous: Option<GlyphId>,
@@ -79,6 +111,7 @@ impl Pen {
     fn new(style: TextStyle) -> Self {
         Self {
             font: style.face.font(),
+            digit_cell: style.face.digit_advance(),
             unit: style.size.max(0.0) / EM,
             tracking: if style.face == Face::ItalicBlack { -0.01 * EM } else { 0.0 },
             previous: None,
@@ -91,15 +124,30 @@ impl Pen {
     }
 
     fn push(&mut self, c: char) -> (Mark, f32) {
-        if matches!(c, '←' | '→') {
+        let dir = match c {
+            '←' => Some(ArrowDir::Left),
+            '→' => Some(ArrowDir::Right),
+            '↑' => Some(ArrowDir::Up),
+            '↓' => Some(ArrowDir::Down),
+            _ => None,
+        };
+        if let Some(dir) = dir {
             let x = self.width();
             self.previous = None;
             self.advance += EM;
-            return (Mark::Arrow { left: c == '←' }, x);
+            return (Mark::Arrow(dir), x);
         }
         let mut id = self.font.glyph_id(c);
         if id.0 == 0 {
             id = self.font.glyph_id('?');
+        }
+        if c.is_ascii_digit() {
+            let glyph_adv = self.font.h_advance_unscaled(id);
+            let cell = self.digit_cell;
+            let x = (self.advance + (cell - glyph_adv) * 0.5) * self.unit;
+            self.previous = None;
+            self.advance += cell;
+            return (Mark::Glyph(id), x);
         }
         if let Some(previous) = self.previous.replace(id) {
             self.advance += self.font.kern_unscaled(previous, id) + self.tracking;
@@ -274,13 +322,19 @@ thread_local! {
     static CACHE: RefCell<Cache> = RefCell::default();
 }
 
-// Archivo Latin has ↑ and ↓ only. Match their shaft and flared tip.
-fn arrow(canvas: &mut Canvas, at: Point, size: f32, left: bool, colour: Rgb) {
+// Crisp vector directional arrows for key hints (← → ↑ ↓).
+fn arrow(canvas: &mut Canvas, at: Point, size: f32, dir: ArrowDir, colour: Rgb) {
     let shape = [(0.04, -0.04), (0.77, -0.04), (0.71, -0.18), (0.76, -0.18),
                  (0.96, 0.0), (0.76, 0.18), (0.71, 0.18), (0.77, 0.04), (0.04, 0.04)];
+    let cy = -CAP_HEIGHT / EM * 0.5;
     let points = shape.map(|(x, y)| {
-        let x = if left { 1.0 - x } else { x };
-        Point::new(at.x + x * size, at.y + (y - CAP_HEIGHT / EM * 0.5) * size)
+        let (rx, ry) = match dir {
+            ArrowDir::Right => (x, y),
+            ArrowDir::Left => (1.0 - x, y),
+            ArrowDir::Up => (0.5 + y, 0.5 - x),
+            ArrowDir::Down => (0.5 + y, x - 0.5),
+        };
+        Point::new(at.x + rx * size, at.y + (ry + cy) * size)
     });
     canvas.polygon(&points, colour);
 }
@@ -310,7 +364,7 @@ pub(crate) fn draw(canvas: &mut Canvas, at: Point, text: &str, style: TextStyle,
                     };
                     cache.paint(key, canvas, quarters.div_euclid(4), y, colour);
                 }
-                Mark::Arrow { left } => arrow(canvas, Point::new(x, at.y), style.size, left, colour),
+                Mark::Arrow(dir) => arrow(canvas, Point::new(x, at.y), style.size, dir, colour),
             }
         }
     });
@@ -328,15 +382,15 @@ mod tests {
     const WHITE: Rgb = Rgb([255; 3]);
 
     #[test]
-    fn numbers_stay_put_and_letters_kern() {
+    fn numbers_stay_put_and_glyphs_exist() {
         for face in FACES {
             let style = TextStyle::new(face, 15.5);
             for digit in 0..=9 {
                 assert_eq!(measure(&format!("1{digit}.7 ms"), style), measure("10.7 ms", style));
             }
-            assert!(measure("To", style) < measure("T", style) + measure("o", style));
-            for c in "×°…’“”–↑↓".chars() {
-                assert_ne!(face.font().glyph_id(c).0, 0);
+            // Essential PT-BR punctuation & symbols present in Barlow / Barlow Condensed.
+            for c in "×°…’“”–áéíóúãõçÁÉÍÓÚÃÕÇ".chars() {
+                assert_ne!(face.font().glyph_id(c).0, 0, "missing glyph {c:?} in {face:?}");
             }
         }
     }

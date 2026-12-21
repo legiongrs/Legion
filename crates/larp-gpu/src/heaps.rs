@@ -357,11 +357,47 @@ pub(crate) fn low_ram() -> bool {
     LOW_RAM.load(Ordering::Relaxed)
 }
 
-// Adapted from JamesCicada's #1675. The arena and upload reserve share
-// one sample and stay lean until both commit and physical RAM recover.
-fn ram_pressure(previous: bool, headroom: Option<(u64, u64)>) -> bool {
+// Adapted from JamesCicada's #1675, extended by Legion with configurable
+// `LEGION_LOW_RAM_MB` (default 2048 enter / 3072 recover when unset; custom
+// values clamp to 512..=8192 MiB with +512 MiB recovery hysteresis).
+fn parse_low_ram_thresholds(value: Option<&str>) -> (u64, u64) {
+    let Some(raw) = value.map(str::trim).filter(|s| !s.is_empty()) else {
+        return (2 << 30, 3 << 30);
+    };
+    match raw.parse::<u64>() {
+        Ok(mb) => {
+            let enter_mb = mb.clamp(512, 8192);
+            let recover_mb = enter_mb + 512;
+            (enter_mb << 20, recover_mb << 20)
+        }
+        Err(_) => (2 << 30, 3 << 30),
+    }
+}
+
+fn low_ram_thresholds() -> (u64, u64) {
+    static THRESHOLDS: std::sync::OnceLock<(u64, u64)> = std::sync::OnceLock::new();
+    *THRESHOLDS.get_or_init(|| {
+        let raw = std::env::var("LEGION_LOW_RAM_MB").ok();
+        let (enter, recover) = parse_low_ram_thresholds(raw.as_deref());
+        if raw.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+            tracing::info!(
+                enter_mb = enter >> 20,
+                recover_mb = recover >> 20,
+                "legion: custom low-RAM threshold (LEGION_LOW_RAM_MB)"
+            );
+        }
+        (enter, recover)
+    })
+}
+
+fn ram_pressure_with(previous: bool, headroom: Option<(u64, u64)>, enter: u64, recover: u64) -> bool {
     let Some((commit, physical)) = headroom else { return previous };
-    commit.min(physical) < if previous { 3 << 30 } else { 2 << 30 }
+    commit.min(physical) < if previous { recover } else { enter }
+}
+
+fn ram_pressure(previous: bool, headroom: Option<(u64, u64)>) -> bool {
+    let (enter, recover) = low_ram_thresholds();
+    ram_pressure_with(previous, headroom, enter, recover)
 }
 
 fn upload_spares(ram: bool, headroom: Option<(u64, u64)>, video: Option<[u64; 4]>, previous: usize) -> usize {
@@ -401,6 +437,94 @@ fn needs_room(pool: &Pool) -> bool {
 
 fn should_prefill_upload(one: bool, kind: Kind, pool: &Pool) -> bool {
     one && kind == Kind::Upload && needs_room(pool)
+}
+
+static CARD_AHEAD_STATS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3]; // [made, skipped_vram, failed]
+
+fn parse_card_heap_ahead(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn card_heap_ahead_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let on = parse_card_heap_ahead(std::env::var("LEGION_CARD_HEAP_AHEAD").ok().as_deref());
+        if on {
+            tracing::info!(
+                "legion: background card buffer heap pre-allocation enabled (LEGION_CARD_HEAP_AHEAD=on)"
+            );
+        }
+        on
+    })
+}
+
+fn card_ahead_vram_allows(figures: Option<crate::cardmem::Figures>, heap_size: u64) -> bool {
+    let Some(f) = figures else { return false };
+    f.budget != 0 && !f.over_budget() && f.used.saturating_add(heap_size) < f.target()
+}
+
+fn card_pool_needs_ahead(pool: &Pool) -> bool {
+    if pool.growth != Growth::Ready {
+        return false;
+    }
+    if pool.heaps.iter().flatten().any(Heap::empty) {
+        return false;
+    }
+    let mut chunks = 0u64;
+    for h in pool.heaps.iter().flatten() {
+        if h.free_bytes < MOST {
+            continue;
+        }
+        for &n in h.free.values() {
+            chunks += n / MOST;
+            if chunks >= 2 {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn should_prefill_card(one: bool, kind: Kind, pool: &Pool) -> bool {
+    one && kind == Kind::Card && card_heap_ahead_enabled() && card_pool_needs_ahead(pool)
+}
+
+fn request_card_growth(device: &ID3D12Device) {
+    use std::sync::{OnceLock, mpsc};
+    static WORKER: OnceLock<Option<mpsc::SyncSender<()>>> = OnceLock::new();
+    let worker = WORKER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let device = device.clone();
+        let work = move || {
+            // SAFETY: lowers only this background pre-allocation worker's priority
+            // so CreateHeap never preempts title or command-list translator threads.
+            unsafe {
+                use windows::Win32::System::Threading::{
+                    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+                };
+                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            }
+            while rx.recv().is_ok() {
+                let _growth = GROWTH[Kind::Card as usize].lock().unwrap_or_else(|e| e.into_inner());
+                if !card_pool_needs_ahead(&pool(Kind::Card)) {
+                    continue;
+                }
+                if !card_ahead_vram_allows(crate::cardmem::figures(), heap_size_of(Kind::Card)) {
+                    CARD_AHEAD_STATS[1].fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+                if grow(&device, Kind::Card, 0).is_some() {
+                    CARD_AHEAD_STATS[0].fetch_add(1, Ordering::Relaxed);
+                } else {
+                    CARD_AHEAD_STATS[2].fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        };
+        std::thread::Builder::new().name("legion-card-heaps".into()).spawn(work).ok().map(|_| tx)
+    });
+    if let Some(tx) = worker {
+        let _ = tx.try_send(());
+    }
 }
 
 fn request_growth(device: &ID3D12Device) {
@@ -579,19 +703,24 @@ fn take(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
             // Trigger background upload refill for any allocation size so small
             // command-list scratch chunks cannot drain the pool to zero and hit
             // a synchronous 128 MiB CreateHeap stall on a translator thread.
-            let ahead = should_prefill_upload(one, kind, &pool);
-            return Some(Some((result, ahead)));
+            let ahead_upload = should_prefill_upload(one, kind, &pool);
+            let ahead_card = should_prefill_card(one, kind, &pool);
+            return Some(Some((result, ahead_upload, ahead_card)));
         }
         (pool.growth != Growth::Ready && !pool.growth.allowed(crate::host::now_ms())).then_some(None)
     };
     let make = || {
         let made = grow(device, kind, len)?;
-        let ahead = one && kind == Kind::Upload && heap_size_of(kind) - len < 2 * MOST;
-        Some((made, ahead))
+        let ahead_upload = one && kind == Kind::Upload && heap_size_of(kind) - len < 2 * MOST;
+        let ahead_card =
+            one && kind == Kind::Card && card_heap_ahead_enabled() && heap_size_of(kind) - len < 2 * MOST;
+        Some((made, ahead_upload, ahead_card))
     };
-    let (piece, ahead) = take_or_grow(kind, one, available, make)?;
-    if ahead && upload_growth_allowed() {
+    let (piece, ahead_upload, ahead_card) = take_or_grow(kind, one, available, make)?;
+    if ahead_upload && upload_growth_allowed() {
         request_growth(device);
+    } else if ahead_card && card_ahead_vram_allows(crate::cardmem::figures(), heap_size_of(Kind::Card)) {
+        request_card_growth(device);
     }
     Some(piece)
 }
@@ -674,6 +803,14 @@ fn grow(device: &ID3D12Device, kind: Kind, len: u64) -> Option<(ID3D12Heap, usiz
     let mut pool = pool(kind);
     // A sweep may have run while a speculative CreateHeap was in the driver.
     if len == 0 && kind == Kind::Upload && !upload_growth_allowed() {
+        drop(pool);
+        release(kind, Some(made));
+        return None;
+    }
+    if len == 0
+        && kind == Kind::Card
+        && crate::cardmem::figures().is_some_and(|f| f.budget != 0 && (f.over_budget() || f.used >= f.target()))
+    {
         drop(pool);
         release(kind, Some(made));
         return None;
@@ -996,6 +1133,21 @@ mod tests {
     }
 
     #[test]
+    fn legion_low_ram_mb_custom_thresholds_work() {
+        let mib = 1u64 << 20;
+        assert_eq!(parse_low_ram_thresholds(None), (2048 * mib, 3072 * mib));
+        assert_eq!(parse_low_ram_thresholds(Some("1024")), (1024 * mib, 1536 * mib));
+        assert_eq!(parse_low_ram_thresholds(Some("128")), (512 * mib, 1024 * mib));
+        assert_eq!(parse_low_ram_thresholds(Some("bad")), (2048 * mib, 3072 * mib));
+        let (enter, recover) = parse_low_ram_thresholds(Some("1024"));
+        // 1.5 GiB free stays healthy under LEGION_LOW_RAM_MB=1024 (would trip default 2 GiB).
+        assert!(!ram_pressure_with(false, Some((20_000 * mib, 1500 * mib)), enter, recover));
+        assert!(ram_pressure_with(false, Some((20_000 * mib, 1000 * mib)), enter, recover));
+        assert!(ram_pressure_with(true, Some((20_000 * mib, 1535 * mib)), enter, recover));
+        assert!(!ram_pressure_with(true, Some((20_000 * mib, 1536 * mib)), enter, recover));
+    }
+
+    #[test]
     fn only_over_budget_cards_use_the_short_spare_timeout() {
         use crate::cardmem::Figures;
         for (budget, tight) in [(7_u64 << 30, true), (16 << 30, false)] {
@@ -1185,6 +1337,43 @@ mod tests {
         assert_eq!(heap_size_for(0), HEAP);
         assert!(SMALL_CARD_HEAP >= MOST);
         assert_eq!(SMALL_CARD_HEAP % STEP, 0);
+    }
+
+    #[test]
+    fn legion_card_heap_ahead_guards_vram_target_and_pool_state() {
+        assert!(!parse_card_heap_ahead(None));
+        assert!(!parse_card_heap_ahead(Some("0")));
+        assert!(!parse_card_heap_ahead(Some("off")));
+        assert!(parse_card_heap_ahead(Some("1")));
+        assert!(parse_card_heap_ahead(Some("on")));
+        assert!(parse_card_heap_ahead(Some("TRUE")));
+
+        // No budget sample or zero budget -> never speculate.
+        assert!(!card_ahead_vram_allows(None, HEAP));
+        let zero_budget = crate::cardmem::Figures { used: 0, budget: 0, system: 0 };
+        assert!(!card_ahead_vram_allows(Some(zero_budget), HEAP));
+
+        // Plenty of headroom under target (e.g. RTX 3060 12 GB at ~8 GB / 11.3 GB).
+        let healthy = crate::cardmem::Figures {
+            used: 8 << 30,
+            budget: 11 << 30,
+            system: 0,
+        };
+        assert!(card_ahead_vram_allows(Some(healthy), HEAP));
+
+        // Adding 128 MiB would cross target -> refused.
+        let tight = crate::cardmem::Figures {
+            used: healthy.target().saturating_sub(64 << 20),
+            ..healthy
+        };
+        assert!(!card_ahead_vram_allows(Some(tight), HEAP));
+
+        // Pool checks: needs ahead when ready, no empty spare, and < 2 large free chunks.
+        let empty_pool = Pool { heaps: Vec::new(), growth: Growth::Ready };
+        assert!(card_pool_needs_ahead(&empty_pool));
+
+        let cooling = Pool { heaps: Vec::new(), growth: Growth::RetryAfter(100) };
+        assert!(!card_pool_needs_ahead(&cooling));
     }
 }
 

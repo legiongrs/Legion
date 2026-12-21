@@ -6,7 +6,7 @@ use crate::text::{self, Face, TextStyle};
 use crate::theme::{Rgb, Theme};
 use crate::{KeyHint, Vram};
 
-const CONTROL_RADIUS: f32 = 7.0;
+const CONTROL_RADIUS: f32 = 4.0;
 const BORDER: f32 = 1.0;
 const WHITE: Rgb = Rgb::hex(0xffffff);
 
@@ -18,24 +18,23 @@ fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colo
     canvas.text(Point::new(x, y), &label, style, colour);
 }
 
-/// The VODKA mark, a rounded square `size` wide.
+/// The Legion mark: a tactical chamfered shield with bold beveled "L".
 pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
-    // Keep the two closed paths in the original SVG's coordinates.
     enum Edge {
         Line(i16, i16),
+        #[allow(dead_code)]
         Quad(i16, i16, i16, i16),
     }
     use Edge::{Line, Quad};
+    // Chamfered 45-degree tactical octagon inside viewBox="588 545 360 363".
     const SQUARE: &[Edge] = &[
-        Line(588, 630), Quad(588, 545, 673, 545), Line(863, 545), Quad(948, 545, 948, 630),
-        Line(948, 823), Quad(948, 908, 863, 908), Line(673, 908), Quad(588, 908, 588, 823),
+        Line(588, 618), Line(661, 545), Line(875, 545), Line(948, 618),
+        Line(948, 835), Line(875, 908), Line(661, 908), Line(588, 835),
     ];
+    // Bold geometric "L" badge centered inside the chamfered shield.
     const GLYPH: &[Edge] = &[
-        Line(622, 644), Quad(615, 621, 636, 621), Line(690, 621), Quad(708, 621, 715, 640),
-        Line(766, 780), Line(825, 655), Quad(852, 585, 916, 612), Quad(929, 619, 922, 632),
-        Quad(858, 618, 835, 671), Quad(882, 637, 907, 666), Quad(868, 655, 814, 716),
-        Quad(865, 681, 893, 696), Quad(853, 696, 798, 766), Quad(830, 734, 875, 732),
-        Line(818, 841), Quad(807, 861, 790, 861), Line(749, 861), Quad(721, 861, 708, 831),
+        Line(672, 612), Line(742, 612), Line(742, 774), Line(876, 774),
+        Line(854, 840), Line(672, 840),
     ];
     const STEPS: usize = 8;
     if !size.is_finite() || size <= 0.0 {

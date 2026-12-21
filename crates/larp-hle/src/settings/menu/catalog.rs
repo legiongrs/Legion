@@ -22,11 +22,11 @@ impl Tab {
 
     pub(super) fn name(self) -> &'static str {
         match self {
-            Self::Graphics => "Graphics",
-            Self::Display => "Display",
-            Self::Controls => "Controls",
-            Self::KeyBindings => "Key bindings",
-            Self::Advanced => "Advanced",
+            Self::Graphics => "Gráficos",
+            Self::Display => "Tela",
+            Self::Controls => "Controles",
+            Self::KeyBindings => "Teclas",
+            Self::Advanced => "Avançado",
         }
     }
 }

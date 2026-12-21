@@ -584,6 +584,7 @@ pub(crate) fn audio_mmcss() -> bool {
 /// priority changes while keeping the console float mode and affinity.
 #[must_use]
 pub(crate) fn audio_thread(priority: Option<i32>, role: &'static str, mmcss: bool) -> Option<ProAudio> {
+    super::waits::mark_audio_thread();
     console_float_mode();
     let thread = current_thread();
     bind_audio(thread, AudioCores::get());
@@ -605,6 +606,7 @@ fn ensure_title_audio(priority: i32, register: impl FnOnce() -> Option<ProAudio>
     // GetThreadPriority returns i32::MAX on error. Never promote that case,
     // or retry a refused registration on subsequent priority requests.
     if priority == THREAD_PRIORITY_TIME_CRITICAL && !TITLE_ATTEMPTED.replace(true) {
+        super::waits::mark_audio_thread();
         let guard = register();
         static LOGGED: OnceLock<()> = OnceLock::new();
         LOGGED.get_or_init(|| tracing::info!(mmcss = guard.is_some(), "audio: title Pro Audio registration"));

@@ -84,6 +84,21 @@ impl Order {
     where
         F: FnOnce(HRESULT) -> Option<Task> + Send + 'static,
     {
+        self.schedule_with(register, || xasync::E_ABORT, apply, true)
+    }
+
+    /// Generalized FIFO scheduling supporting both status-only (`HRESULT`) and
+    /// payload-producing (`Result<Vec<u8>, HRESULT>`) save operations.
+    pub(super) fn schedule_with<R, F>(
+        self: &Arc<Self>,
+        register: impl FnOnce() -> Result<F, HRESULT>,
+        aborted: impl FnOnce() -> R,
+        apply: impl FnOnce(Turn<'_>) -> R + Send + 'static,
+        mutates: bool,
+    ) -> HRESULT
+    where
+        F: FnOnce(R) -> Option<Task> + Send + 'static,
+    {
         let mut state = self.lock();
         let publish = match register() {
             Ok(publish) => publish,
@@ -97,7 +112,7 @@ impl Order {
             // No ticket was issued. The block is registered, so report
             // failure through the exact call, even if it was already canceled.
             drop(state);
-            if let Some(deliver) = publish(xasync::E_ABORT) {
+            if let Some(deliver) = publish(aborted()) {
                 deliver();
             }
             return S_OK;
@@ -105,7 +120,9 @@ impl Order {
 
         let ticket = state.issued;
         state.issued += 1;
-        state.last_save = state.issued;
+        if mutates {
+            state.last_save = state.issued;
+        }
         state.draining = true;
         state.pending.push_back(Job {
             ticket,

@@ -92,11 +92,11 @@ fn hints(listening: bool) -> Vec<KeyHint> {
         action: action.into(),
     };
     if listening {
-        return vec![hint(&["Esc"], "Cancel"), hint(&["Delete"], "Clear"), hint(&["F10"], "Hide")];
+        return vec![hint(&["Esc"], "Cancelar"), hint(&["Delete"], "Limpar"), hint(&["F10"], "Ocultar")];
     }
     vec![
-        hint(&["↑", "↓"], "Move"), hint(&["←", "→"], "Change"),
-        hint(&["Tab"], "Next tab"), hint(&["F10"], "Hide"),
+        hint(&["↑", "↓"], "Mover"), hint(&["←", "→"], "Alterar"),
+        hint(&["Tab"], "Próxima aba"), hint(&["F10"], "Ocultar"),
     ]
 }
 

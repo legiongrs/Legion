@@ -1134,6 +1134,65 @@ pub(super) fn pending_status(
     })
 }
 
+/// Like [`pending_status`], for an ordered host operation that produces a byte
+/// payload (`XAsyncGetResult`) once its background worker completes.
+pub(super) fn pending_result(
+    block: *mut AsyncBlock,
+    identity: *const c_void,
+) -> Result<impl FnOnce(Result<Vec<u8>, HRESULT>) -> Option<Background> + Send + 'static, HRESULT> {
+    extern "system" fn provider(op: u32, data: *const ProviderData) -> HRESULT {
+        // SAFETY: the runtime passes valid provider data for this operation.
+        let data = unsafe { &*data };
+        let state = data.context.cast::<Mutex<Vec<u8>>>();
+        match op {
+            // SAFETY: cleanup consumes the provider's Arc::into_raw reference once.
+            OP_CLEANUP => drop(unsafe { Arc::from_raw(state) }),
+            // SAFETY: the provider owns its reference until result retrieval
+            // finishes, and the runtime verified the buffer size.
+            OP_GET_RESULT => unsafe {
+                let bytes = lock(&*state);
+                if !bytes.is_empty() {
+                    data.buffer
+                        .cast::<u8>()
+                        .copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
+                }
+            },
+            _ => {}
+        }
+        S_OK
+    }
+    let bytes: Arc<Mutex<Vec<u8>>> = Arc::default();
+    let context = Arc::into_raw(Arc::clone(&bytes));
+    let call = match register(
+        block,
+        context.cast_mut().cast(),
+        identity,
+        Registration::Background(provider),
+    ) {
+        Ok(call) => call,
+        Err(hr) => {
+            // SAFETY: registration failed, so no provider cleanup will run.
+            drop(unsafe { Arc::from_raw(context) });
+            return Err(hr);
+        }
+    };
+    Ok(move |result: Result<Vec<u8>, HRESULT>| -> Option<Background> {
+        let (hr, len) = match result {
+            Ok(data) => {
+                let len = data.len();
+                *lock(&bytes) = data;
+                (S_OK, len)
+            }
+            Err(hr) => (hr, 0),
+        };
+        let mut completion = publish_call(&call, hr, len)?;
+        if completion.routine.is_none() {
+            return completion.work.as_mut()?.release();
+        }
+        Some(Box::new(move || completion.deliver()))
+    })
+}
+
 /// Queues the provider's `DoWork` on the block's work port.
 pub fn XAsyncSchedule(block: *mut AsyncBlock, delay_ms: u32) -> HRESULT {
     let Some(call) = call(block) else {

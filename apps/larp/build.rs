@@ -36,19 +36,81 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");
+        embed_icon();
     }
     replacements();
     build_id();
 }
 
-/// Embeds `VODKA_BUILD_ID` (set by `scripts/build-release.ps1` to the commit
-/// and a per-build nonce; `dev` otherwise) as `BUILD_ID` in `main.rs`. The
-/// release script looks for that exact text in the executable it packages,
-/// so it cannot ship an executable left over from an earlier build.
+/// Embeds `LEGION_BUILD_ID` (falling back to `VODKA_BUILD_ID`, then `dev`) and
+/// `LEGION_TARGET_CPU` as compile-time constants logged at start.
 fn build_id() {
+    println!("cargo:rerun-if-env-changed=LEGION_BUILD_ID");
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
-    let id = std::env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
-    println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
+    println!("cargo:rerun-if-env-changed=LEGION_TARGET_CPU");
+    let id = std::env::var("LEGION_BUILD_ID")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty()));
+    let id = id.as_deref().unwrap_or("dev");
+    println!("cargo:rustc-env=LEGION_BUILD_ID={id}");
+    println!("cargo:rustc-env=VODKA_BUILD_ID={id}");
+    let cpu = std::env::var("LEGION_TARGET_CPU").ok().filter(|v| !v.is_empty());
+    println!("cargo:rustc-env=LEGION_TARGET_CPU={}", cpu.as_deref().unwrap_or("generic"));
+}
+
+/// Compiles `assets/legion.rc` (`1 ICON "legion.ico"`) with Windows SDK `rc.exe`
+/// so `legion.exe` carries the official Legion icon in Explorer and the taskbar.
+fn embed_icon() {
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let rc_src = manifest.join("assets").join("legion.rc");
+    let ico_src = manifest.join("assets").join("legion.ico");
+    println!("cargo:rerun-if-changed={}", rc_src.display());
+    println!("cargo:rerun-if-changed={}", ico_src.display());
+    if !rc_src.is_file() || !ico_src.is_file() {
+        return;
+    }
+    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
+    let res_out = out_dir.join("legion.res");
+    let rc_exe = find_kit_tool("rc.exe");
+    let status = Command::new(&rc_exe)
+        .args(["/nologo", "/fo"])
+        .arg(&res_out)
+        .arg(&rc_src)
+        .output();
+    match status {
+        Ok(out) if out.status.success() && res_out.is_file() => {
+            println!("cargo:rustc-link-arg-bins={}", res_out.display());
+        }
+        Ok(out) => {
+            println!(
+                "cargo:warning=rc.exe failed to embed legion.ico: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        Err(e) => {
+            println!("cargo:warning=rc.exe ({}) not available for legion.ico: {e}", rc_exe.display());
+        }
+    }
+}
+
+fn find_kit_tool(name: &str) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let kits = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+        let mut found: Vec<PathBuf> = std::fs::read_dir(kits)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|version| version.path().join("x64").join(name))
+            .filter(|exe| exe.is_file())
+            .collect();
+        found.sort();
+        if let Some(newest) = found.pop() {
+            return newest;
+        }
+    }
+    PathBuf::from(name)
 }
 
 /// A replacement's stage names and dxc's target profiles.

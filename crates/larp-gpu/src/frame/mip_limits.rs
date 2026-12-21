@@ -21,7 +21,7 @@ pub(super) struct Sample {
     slow: bool,
 }
 
-fn under_pressure() -> bool {
+pub fn under_pressure() -> bool {
     pressure(crate::cardmem::pressure_level(), crate::heaps::low_ram())
 }
 

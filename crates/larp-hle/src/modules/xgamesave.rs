@@ -72,6 +72,23 @@ pub const BLOB_NOT_FOUND: HRESULT = 0x8083_0008_u32 as i32;
 const MAX_UPDATE: usize = 16 << 20;
 static SAVES: LazyLock<Arc<order::Order>> = LazyLock::new(Arc::default);
 
+fn parse_async_saves(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn async_saves_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let on = parse_async_saves(std::env::var("LEGION_ASYNC_SAVES").ok().as_deref());
+        if on {
+            tracing::info!(
+                "legion: async save worker extended to quota/delete/read (LEGION_ASYNC_SAVES=on)"
+            );
+        }
+        on
+    })
+}
+
 fn saves_lock() -> order::Turn<'static> {
     SAVES.enter()
 }
@@ -1049,6 +1066,10 @@ fn quarantine_legacy(root: &Path, name: &str, dir: &Path) -> std::io::Result<()>
 /// Deletes a container: renamed away (one step), then removed.
 fn delete(root: &Path, name: &str) -> HRESULT {
     let _saves = saves_lock();
+    delete_locked(root, name)
+}
+
+fn delete_locked(root: &Path, name: &str) -> HRESULT {
     let dir = container_dir(root, name);
     let committed = match current_named(&dir, name) {
         Ok(version) => version.is_some(),
@@ -1102,6 +1123,10 @@ fn read_payload(path: &Path, expected: u64) -> Result<Vec<u8>, HRESULT> {
 /// Reads the named blobs (all of them for `None`) of a container.
 fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8>)>, HRESULT> {
     let _saves = saves_lock();
+    read_locked(c, names)
+}
+
+fn read_locked(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8>)>, HRESULT> {
     let version = current_named(&c.dir, &c.name)
         .map_err(|e| io_error!("load_read_base", e))?
         .ok_or(BLOB_NOT_FOUND)?;
@@ -1269,11 +1294,50 @@ extern "system" fn close_provider(_: This, provider: *mut Provider) {
     take(provider);
 }
 
+fn quota_on_worker(root: PathBuf, block: *mut AsyncBlock) -> HRESULT {
+    let identity = (&raw const QUOTA_CALL).cast();
+    SAVES.schedule_with(
+        || xasync::pending_result(block, identity),
+        || Err(xasync::E_ABORT),
+        move |_turn| Ok(xasync::bytes(remaining(&root) as i64)),
+        false,
+    )
+}
+
+fn delete_on_worker(root: PathBuf, name: String, block: *mut AsyncBlock) -> HRESULT {
+    let identity = (&raw const DELETE).cast();
+    SAVES.schedule_with(
+        || xasync::pending_status(block, identity),
+        || xasync::E_ABORT,
+        move |_turn| delete_locked(&root, &name),
+        true,
+    )
+}
+
+fn read_on_worker(
+    c: Container,
+    names: Option<Vec<String>>,
+    block: *mut AsyncBlock,
+) -> HRESULT {
+    let identity = (&raw const READ).cast();
+    SAVES.schedule_with(
+        || xasync::pending_result(block, identity),
+        || Err(xasync::E_ABORT),
+        move |_turn| read_locked(&c, names).and_then(|blobs| layout(&blobs, 0)),
+        false,
+    )
+}
+
 extern "system" fn quota_async(
     _: This,
     provider: *const Provider,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    if let Some(p) = get(provider)
+        && async_saves_enabled()
+    {
+        return quota_on_worker(p.root.clone(), block);
+    }
     let result = get(provider)
         .ok_or(E_INVALIDARG)
         .map(|p| xasync::bytes(p.remaining() as i64));
@@ -1289,6 +1353,12 @@ extern "system" fn delete_async(
     name: *const c_char,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    if let (Some(p), Some(name)) = (get(provider), text(name))
+        && valid_container(&name)
+        && async_saves_enabled()
+    {
+        return delete_on_worker(p.root.clone(), name, block);
+    }
     let hr = match (get(provider), text(name)) {
         (Some(p), Some(name)) if valid_container(&name) => delete(&p.root, &name),
         (Some(_), Some(_)) => INVALID_CONTAINER_NAME,
@@ -1447,6 +1517,15 @@ extern "system" fn read_async(
     count: u32,
     block: *mut AsyncBlock,
 ) -> HRESULT {
+    if let Some(c) = get(container)
+        && async_saves_enabled()
+    {
+        let copy = Container {
+            name: c.name.clone(),
+            dir: c.dir.clone(),
+        };
+        return read_on_worker(copy, names(blob_names, count), block);
+    }
     let result = match get(container) {
         Some(c) => read(c, names(blob_names, count)).and_then(|blobs| layout(&blobs, 0)),
         None => Err(E_INVALIDARG),

@@ -13913,7 +13913,21 @@ impl Host {
         let mut ends = SUBMIT_ENDS.take();
         ends.clear();
         let (fill_waits, has_plans) = PLANNED.with_borrow(replay_plans);
+        let fast_empty = !own && empty_list_fast_enabled();
         for (i, list) in runs.iter().enumerate() {
+            if fast_empty && !fill_waits.contains_key(&i) && list.can_take_empty_fast_path() {
+                if !unique && matches!(*list.close_state(), closing::State::Closing(_)) {
+                    list.finish_pending_close();
+                }
+                sendprep::prepared();
+                if i == 0 {
+                    crate::cardzones::layers_before(0, queue);
+                }
+                crate::allocators::skipped();
+                list.close_parked_async();
+                EMPTY_LIST_FAST_COUNT.fetch_add(1, Ordering::Relaxed);
+                continue;
+            }
             crate::submitzones::to(crate::submitzones::Place::Steps);
             // Fills of this list to be done on the CPU once the flights
             // that write their bytes have landed ([`fill_late`]): waited
@@ -15320,6 +15334,24 @@ impl HostList {
     #[inline(always)]
     pub(crate) fn has_gpu_work(&self) -> bool {
         self.gpu_work.load(Ordering::Relaxed) != GPU_EMPTY
+    }
+
+    /// True when this list has no GPU commands, no deferred steps or close
+    /// fills, no card fill/tracking bits, no value-write mark, and no repeat
+    /// synchronization — allowing [`Host::submit`] to take the short path.
+    #[inline]
+    fn can_take_empty_fast_path(&self) -> bool {
+        if self.has_gpu_work()
+            || self.has_dirty(DIRTY_CARD_FILLS | DIRTY_CARD_DECLARED | DIRTY_CARD_CLOSED)
+        {
+            return false;
+        }
+        let repeat = self.repeat();
+        if repeat.again && repeat.syncs {
+            return false;
+        }
+        let deferred = self.deferred();
+        deferred.copies.is_empty() && deferred.at_close.is_empty() && !deferred.ends_at_write
     }
 
     /// Keep native recordings for diagnostic command traces and for lists
@@ -18218,6 +18250,9 @@ struct Meter {
     /// The caption the window had, once read.
     caption: Option<Vec<u16>>,
     plots: Plots,
+    /// Window sums of [`HITCH_US`] for `LEGION_FRAME_BREAKDOWN`.
+    breakdown_us: [u64; 11],
+    breakdown_frames: u32,
 }
 
 #[inline]
@@ -18243,6 +18278,8 @@ impl Meter {
             back_copies: HitchCopies::default(),
             caption: None,
             plots: Plots::new(),
+            breakdown_us: [0; 11],
+            breakdown_frames: 0,
         }
     }
 
@@ -18285,6 +18322,12 @@ impl Meter {
     fn frame(&mut self, hwnd: HWND) {
         let now = std::time::Instant::now();
         let h_us = HITCH_US.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
+        if frame_breakdown_enabled() {
+            for (acc, &v) in self.breakdown_us.iter_mut().zip(h_us.iter()) {
+                *acc += v;
+            }
+            self.breakdown_frames += 1;
+        }
         #[cfg(feature = "diagnostics")]
         let fence_waits = crate::fence::waits::drain();
         let drawn_now = crate::draw::drawn();
@@ -18668,10 +18711,19 @@ impl Meter {
                 du2 = crate::resource::DEPTH_UNORDERED[2].load(Ordering::Relaxed),
                 du3 = crate::resource::DEPTH_UNORDERED[3].load(Ordering::Relaxed),
             );
+            let breakdown = if frame_breakdown_enabled() && self.breakdown_frames > 0 {
+                let n = self.breakdown_frames;
+                let sum = std::mem::take(&mut self.breakdown_us);
+                self.breakdown_frames = 0;
+                let empty_fast = EMPTY_LIST_FAST_COUNT.swap(0, Ordering::Relaxed);
+                format_legion_breakdown(&sum, n, empty_fast)
+            } else {
+                String::new()
+            };
             tracing::info!(
                 "{fps:.1} fps, {ms:.1} ms/frame ({cpu:.1} ms preparing: copies {copy_ms:.1} ms {copy_mb:.1} MB; {gpu:.1} ms \
                  on the GPU; {back_ms:.1} ms copying back {back_mb:.1} MB), {draws:.0} draws/frame; dropped per frame: \
-                 {dropped:.0} without a host pipeline ({making} being made), {indirect:.0} indirect executions",
+                 {dropped:.0} without a host pipeline ({making} being made), {indirect:.0} indirect executions{breakdown}",
                 making = crate::pipeline::making(),
             );
             crate::cardzones::report();
@@ -18703,7 +18755,7 @@ impl Meter {
             self.caption = Some(buffer);
         }
         let Some(caption) = &self.caption else { return };
-        let text = format!(" | VODKA {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+        let text = format!(" | Legion {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,
@@ -21275,10 +21327,13 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
     // SAFETY: registers our class once and creates a window of it.
     unsafe {
         let instance = GetModuleHandleW(None)?;
+        let icon = LoadIconW(Some(instance.into()), PCWSTR(1 as *const u16)).unwrap_or_default();
         let class = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(window_proc),
             hInstance: instance.into(),
+            hIcon: icon,
+            hIconSm: icon,
             lpszClassName: CLASS,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             ..Default::default()
@@ -21294,7 +21349,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             CLASS,
-            w!("VODKA"),
+            w!("Legion"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -21450,6 +21505,65 @@ fn opt_flag(name: &str) -> bool {
 pub(crate) fn twin_versioning() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| opt_flag("LARP_TWIN_VERSIONING"))
+}
+
+/// `LEGION_EMPTY_LIST_FAST`: opt-in fast path inside [`Host::submit`] for
+/// command lists that recorded no GPU work, no deferred steps, no fills, no
+/// title barriers to fold, no value write mark, and no repeat sync.
+static EMPTY_LIST_FAST_COUNT: AtomicU64 = AtomicU64::new(0);
+
+fn parse_legion_opt_in(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn empty_list_fast_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let on = !cfg!(feature = "diagnostics")
+            && parse_legion_opt_in(std::env::var("LEGION_EMPTY_LIST_FAST").ok().as_deref());
+        if on {
+            tracing::info!(
+                "legion: empty command-list submit fast path enabled (LEGION_EMPTY_LIST_FAST=on)"
+            );
+        }
+        on
+    })
+}
+
+fn frame_breakdown_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        let on = parse_legion_opt_in(std::env::var("LEGION_FRAME_BREAKDOWN").ok().as_deref());
+        if on {
+            tracing::info!(
+                "legion: 5-second per-frame layer timing breakdown enabled (LEGION_FRAME_BREAKDOWN=on)"
+            );
+        }
+        on
+    })
+}
+
+fn format_legion_breakdown(sum: &[u64; 11], frames: u32, empty_fast: u64) -> String {
+    let denom = f64::from(frames.max(1));
+    let ms = |slot: usize| sum[slot] as f64 / (1e3 * denom);
+    let ef = empty_fast as f64 / denom;
+    format!(
+        "; legion breakdown: present={:.1} dlssfg={:.1} prep={:.1} pre_prep={:.1} gpu_wait={:.1} \
+         thin_wait={:.1} reflex={:.1} frame_wait={:.1} heapfeed={:.1} pso_wait={:.1} residency={:.1} \
+         empty_fast={:.1}/f frames={frames}",
+        ms(HITCH_PRESENT),
+        ms(HITCH_DLSSFG),
+        ms(HITCH_PREP),
+        ms(HITCH_PRE_PREP),
+        ms(HITCH_GPU_WAIT),
+        ms(HITCH_THIN_WAIT),
+        ms(HITCH_REFLEX),
+        ms(HITCH_FRAME_WAIT),
+        ms(HITCH_HEAPFEED),
+        ms(HITCH_PSO_WAIT),
+        ms(HITCH_RESIDENCY),
+        ef,
+    )
 }
 
 /// Allow a wholly empty padded SRV to use the shared zero buffer.
@@ -23146,5 +23260,27 @@ mod removal_report_tests {
         assert_eq!(plane_range(partial, shape), Some(partial));
         assert_eq!(plane_range(crate::barriers::WHOLE, shape), Some([0, 4, 0, 3, 0, 2]));
         assert_eq!(plane_range([3, 2, 0, 1, 0, 1], shape), None);
+    }
+
+    #[test]
+    fn legion_opt_in_and_frame_breakdown_format() {
+        assert!(!parse_legion_opt_in(None));
+        assert!(!parse_legion_opt_in(Some("0")));
+        assert!(!parse_legion_opt_in(Some("off")));
+        assert!(parse_legion_opt_in(Some("1")));
+        assert!(parse_legion_opt_in(Some("on")));
+        assert!(parse_legion_opt_in(Some("YES")));
+
+        let mut sum = [0u64; 11];
+        sum[HITCH_PRESENT] = 120_000;
+        sum[HITCH_PREP] = 75_000;
+        sum[HITCH_THIN_WAIT] = 2_000;
+        let line = format_legion_breakdown(&sum, 10, 450);
+        assert!(line.starts_with("; legion breakdown: "));
+        assert!(line.contains("present=12.0"));
+        assert!(line.contains("prep=7.5"));
+        assert!(line.contains("thin_wait=0.2"));
+        assert!(line.contains("empty_fast=45.0/f"));
+        assert!(line.contains("frames=10"));
     }
 }

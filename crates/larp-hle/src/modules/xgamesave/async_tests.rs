@@ -286,3 +286,71 @@ fn immediate_completion_can_wait_for_another_submit_and_delete() {
     assert!(!container_dir(&fixture.0, "slot").exists());
     XTaskQueueCloseHandle(queue);
 }
+
+#[test]
+fn legion_async_saves_offloads_quota_read_and_delete_in_fifo_order() {
+    assert!(!parse_async_saves(None));
+    assert!(!parse_async_saves(Some("0")));
+    assert!(!parse_async_saves(Some("off")));
+    assert!(parse_async_saves(Some("1")));
+    assert!(parse_async_saves(Some("on")));
+    assert!(parse_async_saves(Some("TRUE")));
+
+    let fixture = legacy_tests::Fixture::new();
+    let provider = Provider {
+        root: fixture.0.clone(),
+    };
+    let slot = provider.container("async_slot");
+    let up = update(&slot, b"legion-v04");
+
+    // Hold the FIFO turn so queued operations must remain pending without blocking.
+    let release = block_commits();
+
+    let mut submit_blk = block();
+    assert_eq!(submit_async(null(), up, &mut submit_blk), S_OK);
+    close_update(null(), up);
+    assert_eq!(XAsyncGetStatus(&mut submit_blk, false), E_PENDING);
+
+    let mut quota_blk = block();
+    assert_eq!(quota_on_worker(provider.root.clone(), &mut quota_blk), S_OK);
+    assert_eq!(XAsyncGetStatus(&mut quota_blk, false), E_PENDING);
+
+    let mut read_blk = block();
+    let read_slot = Container {
+        name: slot.name.clone(),
+        dir: slot.dir.clone(),
+    };
+    assert_eq!(read_on_worker(read_slot, None, &mut read_blk), S_OK);
+    assert_eq!(XAsyncGetStatus(&mut read_blk, false), E_PENDING);
+
+    let mut del_blk = block();
+    assert_eq!(
+        delete_on_worker(provider.root.clone(), slot.name.clone(), &mut del_blk),
+        S_OK
+    );
+    assert_eq!(XAsyncGetStatus(&mut del_blk, false), E_PENDING);
+
+    // Release the blocker and verify strict FIFO execution: commit -> quota -> read -> delete.
+    drop(release);
+
+    assert_eq!(XAsyncGetStatus(&mut submit_blk, true), S_OK);
+    assert_eq!(submit_result(null(), &mut submit_blk), S_OK);
+
+    assert_eq!(XAsyncGetStatus(&mut quota_blk, true), S_OK);
+    let mut left: i64 = -1;
+    assert_eq!(quota_result(null(), &mut quota_blk, &mut left), S_OK);
+    assert!(left > 0 && (left as u64) <= QUOTA);
+
+    assert_eq!(XAsyncGetStatus(&mut read_blk, true), S_OK);
+    let mut buf = vec![0u8; 256];
+    let mut count: u32 = 0;
+    assert_eq!(
+        read_result(null(), &mut read_blk, buf.len(), buf.as_mut_ptr(), &mut count),
+        S_OK
+    );
+    assert_eq!(count, 1);
+
+    assert_eq!(XAsyncGetStatus(&mut del_blk, true), S_OK);
+    assert_eq!(delete_result(null(), &mut del_blk), S_OK);
+    assert!(!container_dir(&fixture.0, "async_slot").exists());
+}
