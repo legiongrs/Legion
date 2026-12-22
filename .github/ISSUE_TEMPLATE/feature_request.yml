@@ -1,18 +1,19 @@
-name: Feature request
-description: An idea or improvement for VODKA.
+name: Feature or Optimization Idea
+description: Suggest an optimization, toggle, or HUD improvement for Legion.
+title: "[Idea] "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: idea
     attributes:
-      label: What would you like?
-      description: What it should do, and why it would help you.
+      label: What would you like to add or optimize?
+      description: Explain what it does, what bottleneck or issue it addresses, and why it helps.
     validations:
       required: true
   - type: textarea
     id: links
     attributes:
-      label: Links
-      description: Another build, mod or LarpCity PR that already does it, if any.
+      label: References / upstream links
+      description: Any upstream PR, benchmark, or reference project (GPL-3.0 compatible), if applicable.
     validations:
       required: false

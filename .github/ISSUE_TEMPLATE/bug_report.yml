@@ -1,53 +1,51 @@
-name: Bug or crash
-description: Something broke, crashed, looks wrong or runs badly.
+name: Bug or Crash Report
+description: Report a crash, visual issue, audio glitch, or regression in Legion.
+title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Please include logs and specs from the same run. Check for updates before reporting.
-
-        On Windows, check **PC Setup** for recommendations. For experimental Radeon or Linux builds, include the build ID. On Linux, include your distribution, Wine or Proton version, and vkd3d-proton version.
+        Please attach `logs/play.log` (and `logs/crashes.log` if it crashed) from the exact session where the issue occurred.
 
   - type: input
     id: version
     attributes:
-      label: VODKA version
-      description: Include the release tag or build ID. On Windows, check the bottom of the launcher sidebar.
-      placeholder: v0.6.3
+      label: Legion version & build ID
+      description: Found at the top of `logs/play.log` (`LEGION-BUILD-ID:...`).
+      placeholder: "v0.4.0 (LEGION-BUILD-ID:...)"
+    validations:
+      required: true
+
+  - type: input
+    id: build
+    attributes:
+      label: Build mode & `-TargetCpu`
+      placeholder: "release, -TargetCpu native"
     validations:
       required: true
 
   - type: input
     id: gpu
     attributes:
-      label: Graphics card and VRAM
-      placeholder: RTX 3070 8 GB
-    validations:
-      required: true
-
-  - type: input
-    id: driver
-    attributes:
-      label: GPU driver version
-      description: Include your driver name and version, such as NVIDIA, AMD Software or Mesa.
-      placeholder: "621.47"
+      label: GPU, VRAM & Driver version
+      placeholder: "NVIDIA RTX 3060 12 GB — Driver 621.47"
     validations:
       required: true
 
   - type: input
     id: cpu-ram
     attributes:
-      label: CPU and RAM
-      placeholder: Ryzen 7 5800X, 32 GB
+      label: CPU & RAM
+      placeholder: "Ryzen 5 4500, 16 GB RAM"
     validations:
       required: true
 
   - type: input
     id: windows
     attributes:
-      label: Operating system and version
-      placeholder: Windows 11 24H2
+      label: Windows version
+      placeholder: "Windows 11"
     validations:
       required: true
 
@@ -64,21 +62,23 @@ body:
   - type: input
     id: settings
     attributes:
-      label: Resolution, upscaler and frame generation
-      placeholder: 1920x1080, DLSS Quality, Frame Gen off
+      label: Resolution, upscaler & Frame Generation
+      placeholder: "1920x1080, DLSS Balanced, XeSS FG 2x"
     validations:
       required: true
 
   - type: dropdown
     id: when
     attributes:
-      label: When does it happen?
+      label: When did it happen?
       options:
+        - Compiling / building Legion
         - Preparing shaders
         - Starting the game / loading screen
-        - In game (gameplay)
-        - In a cutscene
-        - In the launcher
+        - In-game (gameplay)
+        - Saving / loading a save
+        - Audio / controller
+        - Closing the game
         - Other
     validations:
       required: true
@@ -87,40 +87,24 @@ body:
     id: what
     attributes:
       label: What happened?
-      description: What you expected, what happened instead, and the exact error message (e.g. "Play ended with exit code ... (0x...)"). Screenshots or short videos help.
+      description: Describe the issue, exact error code (e.g., `0xc0000005`, `0xc000001d`), and whether toggling any `LEGION_*` flag changes it.
     validations:
       required: true
 
   - type: textarea
     id: steps
     attributes:
-      label: How to make it happen again
+      label: Steps to reproduce
       placeholder: |
-        1. Load a save in chapter 2
-        2. Drive to the bar
-        3. Crash after ~10 minutes
+        1. Launch via play-legion.cmd
+        2. Drive fast in dense city / trigger autosave
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: logs
     attributes:
-      label: Logs (required)
-      description: |
-        **Drag and drop the files into this box** (zip them if GitHub refuses a file):
-        - Windows: `launcher.log` from **Console → Open Logs Folder**
-        - Linux: choose **Log → Save log** in the Linux launcher. For the full terminal output, append `> vodka.log 2>&1` to the `linux/run.sh` command.
-        - For crashes, attach `7952987A/crashes.log` from your data folder. See Game & Paths on Windows. On Linux the default is `~/.local/share/vodka/data`.
-      placeholder: Drop launcher.log and crashes.log here
+      label: Logs (`logs/play.log` / `logs/crashes.log`)
+      description: Drag and drop your log files here.
     validations:
       required: true
-
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Checks
-      options:
-        - label: I'm on the latest VODKA version.
-          required: true
-        - label: On Windows, I reviewed PC Setup.
-          required: false

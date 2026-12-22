@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Questions and help
-    url: https://fluxer.gg/KWtkSeP9
-    about: Setup questions and quick help on the VODKA Fluxer server.
-  - name: Experimental Linux setup
-    url: https://github.com/skuza-oss/vodka/blob/main/linux/README.md
-    about: Run the portable build with Proton or Wine and check the required files.
+  - name: Setup & Build Guide
+    url: https://github.com/legiongrs/Legion#quick-start-build--test-from-source
+    about: Step-by-step instructions to build and launch Legion from source on Windows x64.
+  - name: Discussions & Community Benchmarks
+    url: https://github.com/legiongrs/Legion/discussions
+    about: Share playtest impressions, hardware questions, and general optimization ideas.

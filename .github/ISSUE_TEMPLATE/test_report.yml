@@ -1,0 +1,105 @@
+name: Playtest & Benchmark Report
+description: Share your hardware results, play.log telemetry, and A/B comparisons for Legion.
+title: "[Playtest] "
+labels: ["playtest", "benchmark"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing **Legion**! Please include your full hardware specs, build mode, and **`logs/play.log`** (with `LEGION_FRAME_BREAKDOWN=on`) so we can analyze `PrepMs`, FPS buckets, hitches, and VRAM/RAM accurately.
+
+  - type: input
+    id: version
+    attributes:
+      label: Legion version & build ID
+      description: Found at the top of `logs/play.log` (e.g., `legion build version="0.4.0" ... build="LEGION-BUILD-ID:..."`).
+      placeholder: "v0.4.0 (LEGION-BUILD-ID:aeec04b-...)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build-mode
+    attributes:
+      label: Build mode
+      options:
+        - fast (Thin LTO)
+        - release (Fat LTO)
+        - pgo-use (Fat LTO + PGO)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: target-cpu
+    attributes:
+      label: Target CPU flag (`-TargetCpu`)
+      placeholder: "native / x86-64-v3 / znver2"
+    validations:
+      required: true
+
+  - type: input
+    id: cpu-ram
+    attributes:
+      label: CPU & System RAM
+      placeholder: "AMD Ryzen 5 4500 (6C/12T), 16 GB RAM"
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU, VRAM & Driver
+      placeholder: "NVIDIA RTX 3060 12 GB — Driver 621.47"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2 / 25H2"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console profile
+      options:
+        - Series S
+        - Series X
+    validations:
+      required: true
+
+  - type: input
+    id: settings
+    attributes:
+      label: Resolution, upscaler & Frame Generation
+      placeholder: "1920x1080, DLSS Balanced (Preset M), XeSS FG 2x, RT Hardware ON"
+    validations:
+      required: true
+
+  - type: textarea
+    id: flags
+    attributes:
+      label: LEGION_* flags & launcher overrides
+      description: Note if you changed any default `LEGION_*` or `LARP_*` variables in `launch-legion.ps1`.
+      placeholder: "All defaults (LOW_RAM=1024, TEX_SPEED_DEMOTE=off, PRIORITY=above_normal, ASYNC_SAVES=on, HIRES_SLEEP=on, CARD_HEAP_AHEAD=on, EMPTY_LIST_FAST=on, FRAME_BREAKDOWN=on)"
+    validations:
+      required: false
+
+  - type: textarea
+    id: results
+    attributes:
+      label: Playtest observations & A/B comparison
+      description: How did frame pacing, driving speed texture streaming, autosaves, and audio feel? If you compared against upstream VODKA v0.8.1, share the difference!
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Attach `logs/play.log`
+      description: Drag and drop your `logs/play.log` file below (zip it if large).
+    validations:
+      required: true
