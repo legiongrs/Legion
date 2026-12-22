@@ -1,10 +1,10 @@
 ============================================================
-  LEGION v0.4.0 - LAUNCHER KIT (NO PREBUILT .EXE)
+  LEGION v0.4.0 - LAUNCHER KIT
   https://github.com/legiongrs/Legion
 ============================================================
 
 This archive contains the isolated launcher, runtime downloader,
-replacement shaders, and licenses - WITHOUT legion.exe.
+replacement shaders, and licenses.
 
 QUICK START:
 1. Extract this ZIP into an empty isolated folder (e.g. D:\Games\Legion).
@@ -12,7 +12,7 @@ QUICK START:
    - Rust (https://rustup.rs/)
    - VS 2022 Build Tools (Desktop development with C++ + Windows 11 SDK)
    - Git (https://git-scm.com/download/win)
-3. Clone Legion and compile legion.exe into this folder:
+3. Clone Legion and compile into this folder:
      git clone https://github.com/legiongrs/Legion.git
      cd Legion
      .\scripts\build-legion.ps1 -Mode release -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
