@@ -12,13 +12,13 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-ff1493.svg" alt="License: GPL-3.0-or-later" /></a>
   <img src="https://img.shields.io/badge/Base-VODKA%20v0.8.1-2ee6c5.svg" alt="Base: VODKA v0.8.1" />
-  <img src="https://img.shields.io/badge/Distribution-Source%20Code%20Only-ff1493.svg" alt="Source Code Only" />
+  <img src="https://img.shields.io/badge/Distribution-Portable%20ZIP%20(No%20Installer)-ff1493.svg" alt="Portable ZIP" />
   <img src="https://img.shields.io/badge/Platform-Windows%20x64%20(D3D12)-0b0a0c.svg" alt="Platform: Windows x64" />
 </p>
 
 ---
 
-> **Current Status (Source-Only Release):** Legion is currently published as **source code only** while optimizations are actively being developed and benchmarked. Prebuilt `.exe` binaries are intentionally not attached yet and will be made available in a future release once further optimizations mature.
+> **Portable ZIP Release:** Legion is currently distributed as **portable `.zip` archives** (no Setup installer or GUI launcher `.exe` yet — those will come once further optimizations mature). Just extract the `.zip` into an isolated folder and double-click **`play-legion.cmd`**.
 >
 > **Legal Notice:** Legion is an open-source runtime translation layer. It does **not** include any game files, copyrighted assets, saves, or shader caches. You must provide your own legally obtained game directory.
 
@@ -28,7 +28,7 @@ Built directly on **VODKA v0.8.1** (`da4549a76632`) — preserving **100% shader
 
 ### Exclusive Runtime Flags (`LEGION_*`)
 
-Every Legion feature is reversible via environment variable for clean A/B testing (enabled by default in the included launcher template):
+Every Legion feature is reversible via environment variable for clean A/B testing (enabled by default in `launch-legion.ps1`):
 
 | Variable | Default in Launcher | Unset Behavior | What It Does |
 |---|---|---|---|
@@ -48,57 +48,31 @@ Every Legion feature is reversible via environment variable for clean A/B testin
 
 ---
 
-## Quick Start (Build & Test from Source)
+## Choosing a Download ([Releases](https://github.com/legiongrs/Legion/releases))
 
-### 1. Prerequisites (Windows x64)
-- **Rust toolchain** matching `rust-toolchain.toml` (run `rustup component add llvm-tools` if you also want PGO)
-- **Visual Studio 2022 Build Tools** (*Desktop development with C++* / MSVC x64 + Windows 11 SDK containing `dxc.exe` and `rc.exe`)
-- **Git**
+| Archive | Target CPU | Who Should Use It |
+|---|---|---|
+| **`Legion-v0.4.0-windows-x86_64-v3.zip`** *(Recommended for most users)* | `x86-64-v3` (AVX2, Fat LTO) | **All Intel (Haswell / 4th Gen and newer) & AMD (Excavator / Ryzen and newer) CPUs.** Safe universal portable build. |
+| **`Legion-v0.4.0-windows-znver2-PGO.zip`** *(AMD Zen 2+ Only)* | `znver2` (Fat LTO + PGO, `3.05T` counts) | **AMD Ryzen 3000 / 4000 / 5000 / 7000 / 9000 (Zen 2 or newer) ONLY.** **Do not run on Intel CPUs** (may crash with `0xc000001d`). |
 
-### 2. Clone & Build (`scripts/build-legion.ps1`)
+---
 
-```powershell
-git clone https://github.com/legiongrs/Legion.git
-cd Legion
+## Quick Start (Portable ZIP — Recommended)
 
-# Option A — Fast build tuned to your own CPU (Thin LTO, ~2-3 min) + deploy to an isolated folder:
-.\scripts\build-legion.ps1 -Mode fast -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
-
-# Option B — Full release build (Fat LTO + codegen-units=1, best non-PGO speed):
-.\scripts\build-legion.ps1 -Mode release -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
-
-# Option C — Universal AVX2 build (Intel 4th Gen+ & AMD Ryzen, portable across PCs):
-.\scripts\build-legion.ps1 -Mode release -TargetCpu x86-64-v3 -Deploy -DeployDir "D:\Games\Legion"
-```
-
-When deploying to a new folder, `-Deploy` automatically copies `legion.exe`, compiled replacement shaders (`shader-replace/`), the official runtime downloader (`scripts/get-runtimes.ps1`), licenses, and the generic launcher (`play-legion.cmd`, `launch-legion.ps1`, `setup-nv-shader-heap-admin.cmd`) without ever overwriting existing user configs.
-
-### 3. Optional: Profile-Guided Optimization (PGO) on Your Own Hardware
-For maximum CPU gains (especially on 6-core CPUs):
-
-```powershell
-# Step 1: Build & deploy the instrumented binary
-.\scripts\build-legion.ps1 -Mode pgo-gen -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
-
-# Step 2: Set LLVM_PROFILE_FILE (IMPORTANT: do NOT use %m with pgo-flush!) and play 5-8 min in dense city:
-$env:LLVM_PROFILE_FILE = "$PWD\pgo-data\legion-%p.profraw"
-# Launch via play-legion.cmd, drive through heavy city areas, then close the game cleanly.
-
-# Step 3: Merge .profraw -> pgo-data/legion.profdata and compile the final Fat LTO + PGO binary
-.\scripts\build-legion.ps1 -Mode pgo-use -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
-```
-
-### 4. First Launch & Testing
-1. *(NVIDIA GPUs — recommended once per driver update)* Right-click **`setup-nv-shader-heap-admin.cmd`** → *Run as Administrator* to configure the 2048 MiB shader heap profile (`legion.exe nv-profile --mb 2048`).
-2. Double-click **`play-legion.cmd`** inside your deploy folder:
-   - On first launch, enter the path to your game directory (containing `game_scarlett_master.exe`), saved to `game-dir.txt`.
+1. **Download & extract** the right `.zip` from **[Releases](https://github.com/legiongrs/Legion/releases)** into an **isolated folder** (e.g., `D:\Games\Legion\`). Do **not** overwrite existing VODKA or Larp installations.
+2. **(NVIDIA GPUs — recommended once per driver update):** Right-click **`setup-nv-shader-heap-admin.cmd`** → **Run as Administrator** to configure the 2048 MiB shader heap profile (`legion.exe nv-profile --mb 2048`).
+3. **Launch via `play-legion.cmd`:**
+   - Double-click **`play-legion.cmd`**.
+   - On first run, paste the full path to your game directory (the folder containing `game_scarlett_master.exe`), which is saved to `game-dir.txt`.
    - If `D3D12\D3D12Core.dll` is missing, the launcher automatically runs `scripts\get-runtimes.ps1` to download and SHA-256-verify the official Microsoft D3D12 Agility SDK, DLSS, Streamline, FSR, XeSS, and SDL3 runtimes directly from their publishers.
-3. Press **`F9`** for the performance HUD and **`F10`** for live settings (upscaler, Frame Generation, resolution, etc.).
+4. **In-game controls:**
+   - **`F9`** toggles the performance HUD.
+   - **`F10`** opens the live settings menu (upscaler, Frame Generation, resolution, etc.).
 
 ### How to Share Test Results
-If you build and test Legion on your hardware, please share your feedback in **Issues / Discussions** along with:
+If you test Legion on your hardware, open a **[Playtest & Benchmark Report](https://github.com/legiongrs/Legion/issues/new/choose)** or post in **Discussions** with:
 - Your **CPU, GPU (VRAM), RAM**, and **Windows version / GPU driver**
-- Build mode used (`fast`, `release`, or `pgo-use` + `-TargetCpu`)
+- Which build you tested (`x86_64-v3`, `znver2-PGO`, or custom source build)
 - Your **`logs/play.log`** (`LEGION_FRAME_BREAKDOWN=on` is enabled by default so every 5-second FPS line includes `present`, `prep`, `thin_wait`, `empty_fast/f`, etc.)
 - Any bugs, crashes (`logs/crashes.log`), audio findings, or A/B comparisons against upstream `VODKA v0.8.1`
 
@@ -119,8 +93,32 @@ Measured on **AMD Ryzen 5 4500 (6C/12T, Zen 2) + NVIDIA RTX 3060 12 GB (Driver 6
 
 ---
 
-## Running Unit & Integration Tests
+## Building from Source (Optional — Custom CPU / PGO)
 
+### Prerequisites (Windows x64)
+- **[Rust (`rustup`)](https://rustup.rs/)** matching `rust-toolchain.toml` (`rustup component add llvm-tools` for PGO)
+- **[Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022)** (*Desktop development with C++* / MSVC x64 + Windows 11 SDK with `dxc.exe` and `rc.exe`)
+- **[Git for Windows](https://git-scm.com/download/win)**
+
+### Build Commands (`scripts/build-legion.ps1`)
+```powershell
+git clone https://github.com/legiongrs/Legion.git
+cd Legion
+
+# Fast build tuned for your CPU (Thin LTO, ~2-3 min)
+.\scripts\build-legion.ps1 -Mode fast -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
+
+# Full release build (Fat LTO + codegen-units=1)
+.\scripts\build-legion.ps1 -Mode release -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
+
+# Custom PGO trained on your own hardware:
+.\scripts\build-legion.ps1 -Mode pgo-gen -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
+# Set $env:LLVM_PROFILE_FILE = "$PWD\pgo-data\legion-%p.profraw" (never use %m with pgo-flush),
+# drive 5-8 min in dense city via play-legion.cmd, close cleanly, then:
+.\scripts\build-legion.ps1 -Mode pgo-use -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
+```
+
+### Running Unit & Integration Tests
 ```powershell
 cargo test -p larp-hle xgamesave
 cargo test -p larp-hle waits
