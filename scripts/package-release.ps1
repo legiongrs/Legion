@@ -3,26 +3,31 @@
 Packages a clean, redistributable Legion Windows x64 release ZIP and SHA256SUMS.txt into dist/v<Version>/.
 .EXAMPLE
 .\scripts\package-release.ps1 -Version 0.4.0 -Variant x86_64-v3 -ExePath "target\x86_64-pc-windows-msvc\release\legion.exe"
-.\scripts\package-release.ps1 -Version 0.4.0 -Variant znver2-PGO -ExePath "D:\Games\Legion\legion.exe"
+.\scripts\package-release.ps1 -Version 0.4.0 -Variant Launcher-Kit-NoExe -NoExe
 #>
 [CmdletBinding()]
 param(
     [string]$Version = '0.4.0',
     [Parameter(Mandatory)]
     [string]$Variant,
-    [Parameter(Mandatory)]
-    [string]$ExePath,
-    [string]$ShaderDir = ''
+    [string]$ExePath = '',
+    [string]$ShaderDir = '',
+    [switch]$NoExe
 )
 
 $ErrorActionPreference = 'Stop'
 
 $repo = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
-if (-not [IO.Path]::IsPathRooted($ExePath)) {
-    $ExePath = Join-Path $repo $ExePath
-}
-if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
-    throw "Executable not found: $ExePath"
+if (-not $NoExe) {
+    if ([string]::IsNullOrWhiteSpace($ExePath)) {
+        throw 'Pass -ExePath <path> or use -NoExe for a source/launcher-only kit.'
+    }
+    if (-not [IO.Path]::IsPathRooted($ExePath)) {
+        $ExePath = Join-Path $repo $ExePath
+    }
+    if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+        throw "Executable not found: $ExePath"
+    }
 }
 
 if ([string]::IsNullOrWhiteSpace($ShaderDir)) {
@@ -40,8 +45,10 @@ if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recu
 if (Test-Path -LiteralPath $zipPath)  { Remove-Item -LiteralPath $zipPath -Force }
 New-Item -ItemType Directory -Force $stageDir | Out-Null
 
-# 1. Core binary
-Copy-Item -LiteralPath $ExePath -Destination (Join-Path $stageDir 'legion.exe') -Force
+# 1. Core binary (omitted when -NoExe is set)
+if (-not $NoExe) {
+    Copy-Item -LiteralPath $ExePath -Destination (Join-Path $stageDir 'legion.exe') -Force
+}
 
 # 2. Compiled replacement shaders (excluding RETIRED)
 $destShaders = Join-Path $stageDir 'shader-replace'
@@ -85,8 +92,11 @@ if (Test-Path -LiteralPath $licSrc) {
 }
 
 # 5. Per-package SHA256SUMS.txt
-$exeHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'legion.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -LiteralPath (Join-Path $stageDir 'SHA256SUMS.txt') -Value "$exeHash  legion.exe" -Encoding ASCII
+$exeHash = $null
+if (-not $NoExe) {
+    $exeHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'legion.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath (Join-Path $stageDir 'SHA256SUMS.txt') -Value "$exeHash  legion.exe" -Encoding ASCII
+}
 
 # 6. Zip cleanly
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -97,4 +107,4 @@ $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerIn
 $zipMB = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 2)
 Write-Host "Packaged: $zipPath ($zipMB MB)"
 Write-Host "  ZIP SHA-256: $zipHash"
-Write-Host "  EXE SHA-256: $exeHash"
+if ($exeHash) { Write-Host "  EXE SHA-256: $exeHash" }

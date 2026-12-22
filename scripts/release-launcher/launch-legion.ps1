@@ -19,7 +19,14 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $exe = Join-Path $here 'legion.exe'
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
-    throw "legion.exe not found in: $here"
+    Write-Host ''
+    Write-Host '=== legion.exe not found in this folder ===' -ForegroundColor Yellow
+    Write-Host 'This Launcher Kit does not include a prebuilt legion.exe yet.'
+    Write-Host 'Build Legion from source and deploy it into this folder using:' -ForegroundColor Cyan
+    Write-Host "  .\scripts\build-legion.ps1 -Mode release -TargetCpu native -Deploy -DeployDir `"$here`"" -ForegroundColor White
+    Write-Host 'See HOW-TO-INSTALL.txt or README.md for prerequisites and full instructions.'
+    Write-Host ''
+    exit 1
 }
 
 # 1. Resolve game directory from game-dir.txt (or prompt once and save it)

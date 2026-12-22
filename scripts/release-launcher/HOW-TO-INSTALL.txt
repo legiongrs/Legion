@@ -1,0 +1,28 @@
+============================================================
+  LEGION v0.4.0 - LAUNCHER KIT (NO PREBUILT .EXE)
+  https://github.com/legiongrs/Legion
+============================================================
+
+This archive contains the isolated launcher, runtime downloader,
+replacement shaders, and licenses - WITHOUT legion.exe.
+
+QUICK START:
+1. Extract this ZIP into an empty isolated folder (e.g. D:\Games\Legion).
+2. Install build prerequisites:
+   - Rust (https://rustup.rs/)
+   - VS 2022 Build Tools (Desktop development with C++ + Windows 11 SDK)
+   - Git (https://git-scm.com/download/win)
+3. Clone Legion and compile legion.exe into this folder:
+     git clone https://github.com/legiongrs/Legion.git
+     cd Legion
+     .\scripts\build-legion.ps1 -Mode release -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
+   (Or use -Mode fast for a quicker 2-3 min Thin LTO build.)
+4. (NVIDIA GPUs, once per driver update) Right-click
+   setup-nv-shader-heap-admin.cmd -> Run as Administrator.
+5. Double-click play-legion.cmd:
+   - Enter your game folder path (containing game_scarlett_master.exe)
+     when prompted (saved to game-dir.txt).
+   - Official Microsoft D3D12, DLSS, Streamline, FSR, XeSS & SDL3
+     runtimes are downloaded and SHA-256 verified automatically.
+6. Press F9 for the HUD and F10 for live settings.
+   Share your logs\play.log in GitHub Issues / Discussions!
