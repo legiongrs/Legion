@@ -146,7 +146,11 @@ impl LauncherConfig {
         let mut cfg = fs::read_to_string(&json_path)
             .ok()
             .and_then(|s| serde_json::from_str::<LauncherConfig>(&s).ok())
-            .unwrap_or_default();
+            .unwrap_or_else(|| {
+                let mut d = LauncherConfig::default();
+                d.ui_lang = detect_os_ui_lang();
+                d
+            });
 
         // Fallback: read game-dir.txt if game_dir is empty
         if cfg.game_dir.trim().is_empty() {
@@ -537,9 +541,40 @@ pub fn detect_exe_label(exe_path: &Path) -> String {
         } else {
             "native"
         };
-        return format!("legion.exe ({cpu} · {id})");
+        let short_commit: String = id.split('-').next().unwrap_or("").chars().take(7).collect();
+        let mode = if id.contains("pgo-use") {
+            "PGO"
+        } else if id.contains("pgo-gen") {
+            "PGO-Gen"
+        } else if id.contains("fast") {
+            "Fast"
+        } else {
+            "Release"
+        };
+        return if short_commit.is_empty() {
+            format!("v{LAUNCHER_VERSION} · {cpu} {mode}")
+        } else {
+            format!("v{LAUNCHER_VERSION} · {cpu} {mode} ({short_commit})")
+        };
     }
-    "legion.exe (present)".into()
+    format!("v{LAUNCHER_VERSION} · base {UPSTREAM_BASE}")
+}
+
+#[cfg(windows)]
+fn detect_os_ui_lang() -> String {
+    use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+    let lang_id = unsafe { GetUserDefaultUILanguage() };
+    // Primary language ID 0x16 = LANG_PORTUGUESE
+    if (lang_id & 0x03FF) == 0x16 {
+        "pt".into()
+    } else {
+        "en".into()
+    }
+}
+
+#[cfg(not(windows))]
+fn detect_os_ui_lang() -> String {
+    "en".into()
 }
 
 pub fn base_dir_from_exe() -> PathBuf {

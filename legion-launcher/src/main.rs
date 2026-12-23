@@ -28,6 +28,10 @@ const FONT_ITALIC_BLACK: &[u8] = include_bytes!("../../crates/larp-overlay/asset
 #[derive(Debug)]
 enum UserEvent {
     EvalJs(String),
+    WinDrag,
+    WinMinimize,
+    WinToggleMaximize,
+    WinClose,
 }
 
 #[derive(Deserialize)]
@@ -42,8 +46,13 @@ enum IpcRequest {
     LaunchGame { config: LauncherConfig },
     StopGame,
     OpenFolder { target: String },
+    OpenUrl { url: String },
     RefreshLogs,
     ResetDefaults,
+    WinDrag,
+    WinMinimize,
+    WinToggleMaximize,
+    WinClose,
 }
 
 #[derive(Serialize)]
@@ -200,17 +209,15 @@ fn style_win11_window(hwnd_raw: isize) {
 
     let hwnd = hwnd_raw as HWND;
     unsafe {
-        // Dark titlebar + OLED #0b0a0c caption + #ff1493 neon border (COLORREF = 0x00BBGGRR)
+        // Dark mode + Win11 rounded corners (33 = DWMWCP_ROUND = 2) + #ff1493 neon border (COLORREF = 0x00BBGGRR)
         let dark: i32 = 1;
-        let caption_bgr: u32 = 0x000C_0A0B;
+        let corner_round: u32 = 2;
         let border_bgr: u32 = 0x0093_14FF;
-        let text_bgr: u32 = 0x00F5_EEF2;
         let _ = DwmSetWindowAttribute(hwnd, 20, (&raw const dark).cast(), 4);
-        let _ = DwmSetWindowAttribute(hwnd, 35, (&raw const caption_bgr).cast(), 4);
+        let _ = DwmSetWindowAttribute(hwnd, 33, (&raw const corner_round).cast(), 4);
         let _ = DwmSetWindowAttribute(hwnd, 34, (&raw const border_bgr).cast(), 4);
-        let _ = DwmSetWindowAttribute(hwnd, 36, (&raw const text_bgr).cast(), 4);
 
-        // Bind embedded resource icon #1 (legion.ico) to titlebar & taskbar
+        // Bind embedded resource icon #1 (legion.ico) to taskbar & Alt+Tab
         let hmod = GetModuleHandleW(std::ptr::null());
         let icon = LoadIconW(hmod, 1usize as *const u16);
         if !icon.is_null() {
@@ -219,6 +226,42 @@ fn style_win11_window(hwnd_raw: isize) {
         }
     }
 }
+
+#[cfg(windows)]
+fn open_external_url(url: &str) {
+    let allowed = [
+        "https://github.com/legiongrs/Legion",
+        "https://github.com/skuza-oss/vodka",
+        "https://github.com/larp-more-better/larp-more-better",
+        "https://portwatch-vi.xyz",
+    ];
+    if !allowed.iter().any(|p| url.starts_with(p)) {
+        return;
+    }
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let to_wide = |s: &str| -> Vec<u16> {
+        OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    };
+    let op = to_wide("open");
+    let u = to_wide(url);
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            op.as_ptr(),
+            u.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn open_external_url(_url: &str) {}
 
 #[cfg(windows)]
 fn run_elevated(file: &str, params: &str, dir: &Path) -> Result<(), String> {
@@ -265,6 +308,13 @@ fn handle_ipc(raw: String, state: Arc<AppState>, proxy: EventLoopProxy<UserEvent
         IpcRequest::LoadState => {
             let full = build_full_state(&state);
             push_event_js(&proxy, "state", &full);
+            if let Ok(tab) = std::env::var("LEGION_LAUNCHER_TAB") {
+                if matches!(tab.as_str(), "home" | "graphics" | "tuning" | "logs" | "about") {
+                    let _ = proxy.send_event(UserEvent::EvalJs(format!(
+                        "window.__legionSetTab && window.__legionSetTab({tab:?});"
+                    )));
+                }
+            }
         }
         IpcRequest::SaveConfig { config } => {
             match config.save_to(&state.base_dir) {
@@ -508,6 +558,9 @@ fn handle_ipc(raw: String, state: Arc<AppState>, proxy: EventLoopProxy<UserEvent
             };
             let _ = Command::new("explorer.exe").arg(&path).spawn();
         }
+        IpcRequest::OpenUrl { url } => {
+            open_external_url(&url);
+        }
         IpcRequest::RefreshLogs => {
             let full = build_full_state(&state);
             push_event_js(&proxy, "state", &full);
@@ -523,6 +576,18 @@ fn handle_ipc(raw: String, state: Arc<AppState>, proxy: EventLoopProxy<UserEvent
             push_event_js(&proxy, "state", &full);
             push_toast(&proxy, "ok", "Reset to Legion Recommended defaults");
         }
+        IpcRequest::WinDrag => {
+            let _ = proxy.send_event(UserEvent::WinDrag);
+        }
+        IpcRequest::WinMinimize => {
+            let _ = proxy.send_event(UserEvent::WinMinimize);
+        }
+        IpcRequest::WinToggleMaximize => {
+            let _ = proxy.send_event(UserEvent::WinToggleMaximize);
+        }
+        IpcRequest::WinClose => {
+            let _ = proxy.send_event(UserEvent::WinClose);
+        }
     }
 }
 
@@ -536,11 +601,20 @@ fn main() {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
 
-    let window = WindowBuilder::new()
-        .with_title("LEGION v0.5.0 — Control Panel")
-        .with_inner_size(LogicalSize::new(1120.0, 740.0))
-        .with_min_inner_size(LogicalSize::new(920.0, 620.0))
-        .with_resizable(true)
+    let mut wb = WindowBuilder::new()
+        .with_title("LEGION v0.5.0")
+        .with_decorations(false)
+        .with_inner_size(LogicalSize::new(1180.0, 760.0))
+        .with_min_inner_size(LogicalSize::new(980.0, 660.0))
+        .with_resizable(true);
+
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        wb = wb.with_undecorated_shadow(true);
+    }
+
+    let window = wb
         .build(&event_loop)
         .expect("Failed to create LegionLauncher window");
 
@@ -593,6 +667,18 @@ fn main() {
             }
             Event::UserEvent(UserEvent::EvalJs(js)) => {
                 let _ = webview.evaluate_script(&js);
+            }
+            Event::UserEvent(UserEvent::WinDrag) => {
+                let _ = window.drag_window();
+            }
+            Event::UserEvent(UserEvent::WinMinimize) => {
+                window.set_minimized(true);
+            }
+            Event::UserEvent(UserEvent::WinToggleMaximize) => {
+                window.set_maximized(!window.is_maximized());
+            }
+            Event::UserEvent(UserEvent::WinClose) => {
+                *control_flow = ControlFlow::Exit;
             }
             _ => {}
         }
