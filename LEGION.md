@@ -1,12 +1,12 @@
 # Legion — Technical Notes & Changelog
 
-Custom Windows x64 runtime (`legion.exe`) forked from **VODKA v0.9.0** (`skuza-oss/vodka`).
+Custom Windows x64 runtime (`legion.exe`) forked from **VODKA v0.9.1** (`skuza-oss/vodka`).
 
 ## License & Upstream Credits
 
 Legion is licensed under **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**, preserving full license notices and upstream attribution:
 
-- **VODKA** (`skuza-oss/vodka`) — direct upstream base (`v0.9.0`).
+- **VODKA** (`skuza-oss/vodka`) — direct upstream base (`v0.9.1`).
 - **LarpCity** (`larpcity/larp`) — foundational translation layer & shader/HLE ecosystem.
 - **larp-more-better (`LMB`) & Beer** — `D16_S8` depth-bias 256× headlight shadow fix, 2 MiB OS Large Pages (`MIMALLOC_ALLOW_LARGE_OS_PAGES=1`) pattern, and upstream improvements merged via VODKA `v0.9.0`.
 - **TEQUILA (`neon-agi/tequila`) & Hyperport (`mr-zetra/hyperport`)** — XeSS Frame Generation `xellSleep` bypass and 2-frame resume hysteresis concepts (reimplemented cleanly under `GPL-3.0-or-later`).
@@ -37,6 +37,16 @@ The build script automatically locates system Rust/Cargo, Git, Visual Studio Bui
 > **PGO Tip:** Never use `%m` in `LLVM_PROFILE_FILE` when `pgo-flush` is enabled (periodic flushing with online merge causes exponential `2^N` counter growth and `u64` overflow). Always use `legion-%p.profraw`.
 
 ## Changelog
+
+### v0.6.0 — VODKA v0.9.1 Rebase, Raw Reflections, FIFO Driving Streaming & Upgraded LegionLauncher
+- **Upstream base upgraded to `VODKA v0.9.1`** (264 files, **0 NVIDIA shader-cache invalidation**; 6 replacement shaders updated cleanly):
+  - **Faster texture streaming while driving:** Realtime streaming queues drain FIFO (`LARP_DSTORAGE_BARRIER_PRIO=1`, `LARP_DSTORAGE_SHIELD=1`) + safe high-speed streaming rule (`LARP_STREAM_SPEED_RULE=soft|off`, replacing raw `motion + 0x30` mutation while preserving backward compatibility for `LEGION_TEX_SPEED_DEMOTE`).
+  - **GPU snapshot batching (`#5258`):** Batches shader data uploads in one GPU dispatch and clears padding in larger blocks to lower CPU submission (`PrepMs`) overhead.
+  - **Graduated 16 GB RAM protection (`ram.rs`):** Stepwise memory return off the render/present threads (`< 6 / 3 / 2 / 1 GiB`), trimming clean DXCache file pages first and thinning only distant textures under pressure.
+  - **Raw Reflections (`raw_reflections = on` + DLSS Ray Reconstruction):** Unfiltered reflections denoised by DLSS RR with updated camera, distance, and motion guides (NVIDIA RTX only, opt-in).
+  - **Visual & stability fixes:** Concrete road headlight moiré rings fixed (`d4f7cbbbf181e452`), 5 local-shadow compute shaders fixed (`8×8` dark tile flicker `#1601`), saved Draw Distance / LOD automatically restored on load, 2 story-mission script crash guards (`LARP_SCRIPT_GUARD=1`), SDL 16 ms idle polling, persistent overlay mode (`Off / Simple / Full`), remappable settings key (`F1–F4` / `F10` / `View+Menu`), optional high-polling mouse batching (`LARP_MOUSE_RAW_BATCH=1`).
+- **`LegionLauncher.exe` v0.6.0:** Upgraded native Rust/WebView2 OLED control panel with frameless custom titlebar, 5-tab sidebar navigation (*Home*, *Graphics*, *Legion Tuning*, *Logs & Tools*, *About*), auto OS locale (`EN / PT-BR`), custom OLED chamfered neon `L` icon, and direct controls for `Ray Reconstruction + Raw Reflections`, `LARP_STREAM_SPEED_RULE`, `DirectStorage FIFO + Shield`, `Story Mission Crash Guard`, and `High-Polling Mouse Batching`.
+- **All 12 exclusive Legion optimizations preserved** (`LEGION_XELL_SLEEP=off`, `LEGION_XEFG_HYSTERESIS=on`, `LEGION_D16_BIAS=on`, `MIMALLOC_ALLOW_LARGE_OS_PAGES`, `LEGION_ASYNC_SAVES`, `LEGION_HIRES_SLEEP`, `LEGION_CARD_HEAP_AHEAD`, `LEGION_EMPTY_LIST_FAST`, `LEGION_FRAME_BREAKDOWN`, `LEGION_LOW_RAM_MB`, `LEGION_PRIORITY`, and `LEGION_TEX_SPEED_DEMOTE` fallback).
 
 ### v0.5.0 — VODKA v0.9.0 Convergence, XeSS FG Smoothing, D16_S8 Shadows & Large Pages
 - **Upstream base upgraded to `VODKA v0.9.0`** (394 upstream commits): brings Smooth Frame Pacing (`LARP_FRAME_PACING=1`, yielding to DLSS/FSR/XeSS FG), native Triple Buffering (`LARP_SWAPCHAIN_BUFFERS=3`), high-res waitable frame-limiter (`LARP_FRAME_WAITABLE_TIMER=1`), draw-call/descriptor optimizations (`LARP_TRANSIENT_KEEP_ON_STREAM`, `LARP_STAND_PREFETCH`, `LARP_DESCRIPTOR_COARSE_STRIPES`, `LARP_DESC_READ_YIELD`, `LARP_THIN_EARLY_LARGE`, `LARP_THIN_TAIL_BOOST`, AVX2 shadow scans, deferred D3D12 heap destruction), DirectStorage driving freeze fix (`#4993`, ZLIB disk write off by default), 16× Anisotropic Filtering ON by default, Rain Fix ON, NVIDIA clothing/hair/night-glass/headlight-speckle fixes, DLSS RR INT8 + water reflections + car-glass mask, and 100% shader-key parity with `VODKA v0.9.0`.

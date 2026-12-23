@@ -80,12 +80,12 @@ fn tune_allocator() {
 #[used]
 static BUILD_ID: &str = concat!("LEGION-BUILD-ID:", env!("LEGION_BUILD_ID"), ";");
 
-const LEGION_VERSION: &str = "0.5.0";
+const LEGION_VERSION: &str = "0.6.0";
 
 #[derive(Parser)]
 #[command(
     name = "legion",
-    version = "0.5.0 (base VODKA 0.9.0)",
+    version = "0.6.0 (base VODKA 0.9.1)",
     about = "Legion - Custom Xbox Series runtime on Windows (based on VODKA / LarpCity, GPL-3.0)"
 )]
 struct Cli {
@@ -174,6 +174,9 @@ enum Command {
         digests: Option<PathBuf>,
         #[arg(long, requires = "digests", conflicts_with_all = ["pipelines", "list"])]
         profile: Option<String>,
+        /// Compare every retained value placement symbolically and report undecided forms.
+        #[arg(long, requires = "digests")]
+        check_placement: bool,
         #[arg(long, hide = true, requires = "digests")]
         promoted_only: bool,
         #[arg(long, hide = true, requires = "digests")]
@@ -379,7 +382,7 @@ fn log_large_pages_status() {
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
-    larp_gpu::overlay::set_version(concat!("0.5.0 · ", env!("LEGION_TARGET_CPU")));
+    larp_gpu::overlay::set_version(concat!("0.6.0 · ", env!("LEGION_TARGET_CPU")));
     larp_core::logging::init();
     #[cfg(windows)]
     apply_process_priority();
@@ -453,6 +456,7 @@ fn main() -> Result<()> {
             paths,
             digests,
             profile,
+            check_placement,
             promoted_only,
             reverse,
             validate,
@@ -467,6 +471,7 @@ fn main() -> Result<()> {
                     jobs: jobs.unwrap_or_else(|| {
                         std::thread::available_parallelism().map_or(4, usize::from)
                     }),
+                    check_placement,
                     promoted_only,
                     reverse,
                 };
@@ -594,6 +599,9 @@ mod tests {
         assert!(matches!(Cli::try_parse_from(args).unwrap().command, Command::Translate {
             promoted_only: false, reverse: false, ..
         }));
+        assert!(Cli::try_parse_from(["vodka", "translate", "--check-placement"]).is_err());
+        let audit = Cli::try_parse_from(args.into_iter().chain(["--check-placement"])).unwrap();
+        assert!(matches!(audit.command, Command::Translate { check_placement: true, .. }));
         let child = Cli::try_parse_from(args.into_iter().chain(["--promoted-only", "--reverse"])).unwrap();
         assert!(matches!(child.command, Command::Translate {
             promoted_only: true, reverse: true, validate: false, ..

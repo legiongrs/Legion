@@ -1,5 +1,5 @@
 ============================================================
-  LEGION v0.5.0 - WINDOWS x64 PORTABLE RELEASE
+  LEGION v0.6.0 - WINDOWS x64 PORTABLE RELEASE
   https://github.com/legiongrs/Legion
 ============================================================
 

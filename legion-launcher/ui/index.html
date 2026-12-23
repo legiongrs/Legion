@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>LEGION v0.5.0</title>
+<title>LEGION v0.6.0</title>
 <style>
   @font-face { font-family: 'LegionHeading'; src: url('/fonts/Heading.ttf') format('truetype'); font-weight: 700; }
   @font-face { font-family: 'LegionDisplay'; src: url('/fonts/ItalicBlack.ttf') format('truetype'); font-weight: 900; }
@@ -387,7 +387,7 @@
   /* ===== SETTING ROWS (GRAPHICS & TUNING) ===== */
   .setting-row {
     display: flex; align-items: center; justify-content: space-between; gap: 14px;
-    padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.048);
+    padding: 6.5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.048);
   }
   .setting-row:first-of-type { padding-top: 2px; }
   .setting-row:last-child { border-bottom: none; padding-bottom: 2px; }
@@ -619,8 +619,8 @@
     <div class="tb-drag" id="titleDrag">
       <img class="tb-logo" src="/assets/launcher-icon.png" alt="Legion" />
       <span class="tb-wordmark">LEGION</span>
-      <span class="tb-ver" id="tbVersion">v0.5.0</span>
-      <span class="tb-base-pill" id="tbBase">BASE VODKA v0.9.0</span>
+      <span class="tb-ver" id="tbVersion">v0.6.0</span>
+      <span class="tb-base-pill" id="tbBase">BASE VODKA v0.9.1</span>
     </div>
     <div class="tb-right">
       <div class="lang-pill">
@@ -678,13 +678,13 @@
       <section class="tab active" id="tab-home">
         <div class="hero">
           <div class="hero-left">
-            <div class="hero-eyebrow" data-i18n="hero_eyebrow">RUNTIME · BASE VODKA v0.9.0</div>
-            <div class="hero-title">LEGION <span id="heroVer">v0.5.0</span></div>
+            <div class="hero-eyebrow" data-i18n="hero_eyebrow">RUNTIME · BASE VODKA v0.9.1</div>
+            <div class="hero-title">LEGION <span id="heroVer">v0.6.0</span></div>
             <p class="hero-desc" data-i18n="hero_desc">
-              Windows x64 PC runtime with D3D12 Agility SDK, DLSS / XeSS / FSR upscalers, smooth XeSS Frame Generation pacing, and 12 reversible Legion CPU &amp; anti-hitch optimizations.
+              Windows x64 PC runtime with D3D12 Agility SDK, DLSS / XeSS / FSR upscalers, Raw Reflections, FIFO driving streaming, and 12 reversible Legion CPU &amp; anti-hitch optimizations.
             </p>
             <div class="hero-chips">
-              <span class="chip pink">Base: VODKA v0.9.0</span>
+              <span class="chip pink">Base: VODKA v0.9.1</span>
               <span class="chip">Windows x64 · D3D12</span>
               <span class="chip" id="hwBadge">Detecting hardware...</span>
               <span class="chip cyan" id="lastRunChip" style="display:none;"></span>
@@ -872,6 +872,14 @@
 
             <div class="setting-row">
               <div class="row-info">
+                <div class="row-lbl" data-i18n="fp_lbl">First-Person Camera</div>
+                <div class="row-desc" data-i18n="fp_desc">Enables experimental first-person view mode.</div>
+              </div>
+              <label class="switch"><input type="checkbox" id="cfg_first_person" /><span class="sw-track"></span></label>
+            </div>
+
+            <div class="setting-row">
+              <div class="row-info">
                 <div class="row-lbl" data-i18n="hud_title">HUD Theme (F9 / F10)</div>
                 <div class="row-desc" data-i18n="hud_desc">Color identity of the in-game overlay.</div>
               </div>
@@ -951,6 +959,18 @@
 
             <div class="setting-row">
               <div class="row-info">
+                <div class="row-lbl"><span data-i18n="rr_lbl">Ray Reconstruction &amp; Raw Reflections</span><span class="rec-badge">v0.9.1</span></div>
+                <div class="row-desc" data-i18n="rr_desc">RTX only: RR denoises RT; RR + Raw unlocks sharper night water/road reflections.</div>
+              </div>
+              <div class="seg-group" id="segRr">
+                <button class="seg-btn active" data-val="off">Off</button>
+                <button class="seg-btn" data-val="rr">RR</button>
+                <button class="seg-btn" data-val="raw">RR + Raw</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="row-info">
                 <div class="row-lbl" data-i18n="fg_lbl">Frame Generation</div>
                 <div class="row-desc" data-i18n="fg_desc">Generates intermediate frames for higher fluidity.</div>
               </div>
@@ -998,8 +1018,8 @@
             <div class="page-sub" data-i18n="tun_page_sub">All 12 exclusive Legion runtime optimizations — 100% reversible for clean A/B testing.</div>
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn pink-outline" id="btnPresetLegion" data-i18n="preset_legion">Legion Recommended (12 ON)</button>
-            <button class="btn" id="btnPresetVodka" data-i18n="preset_vodka">Pure VODKA v0.9.0 (A/B)</button>
+            <button class="btn pink-outline" id="btnPresetLegion" data-i18n="preset_legion">Legion Recommended (All ON)</button>
+            <button class="btn" id="btnPresetVodka" data-i18n="preset_vodka">Pure VODKA v0.9.1 (A/B)</button>
           </div>
         </div>
 
@@ -1055,30 +1075,48 @@
               <div class="card-head">
                 <div class="card-title-wrap">
                   <svg class="card-icon" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                  <span class="card-title" data-i18n="v03_title">v0.3.0 — 16 GB RAM &amp; Streaming</span>
+                  <span class="card-title" data-i18n="v03_title">v0.6.0 — Streaming, 16 GB RAM &amp; Missions</span>
                 </div>
+                <span class="mini-tag">v0.9.1</span>
               </div>
 
               <div class="setting-row">
                 <div class="row-info">
-                  <div class="row-lbl"><span data-i18n="lowram_lbl">Low-RAM Alarm Threshold</span><span class="flag-code">LOW_RAM_MB</span></div>
-                  <div class="row-desc" data-i18n="lowram_desc">1024 MiB prevents false low-RAM alarms on 16 GB PCs.</div>
+                  <div class="row-lbl"><span data-i18n="demote_lbl">High-Speed Street Streaming</span><span class="flag-code">STREAM_SPEED_RULE</span></div>
+                  <div class="row-desc" data-i18n="demote_desc">Soft keeps road textures sharp at high speed and backs off cleanly under backlog.</div>
                 </div>
-                <select id="cfg_legion_low_ram_mb" style="min-width:168px;">
-                  <option value="1024">1024 MiB (16 GB)</option>
-                  <option value="1536">1536 MiB</option>
-                  <option value="off">2048 MiB (Upstream)</option>
+                <select id="cfg_stream_speed_rule" style="min-width:168px;">
+                  <option value="soft" data-i18n="opt_speed_soft">Soft (Recommended)</option>
+                  <option value="off" data-i18n="opt_speed_off">Uncapped (Off)</option>
+                  <option value="title" data-i18n="opt_speed_title">Game Default</option>
                 </select>
               </div>
 
               <div class="setting-row">
                 <div class="row-info">
-                  <div class="row-lbl"><span data-i18n="demote_lbl">High-Speed Street Sharpness</span><span class="flag-code">TEX_SPEED_DEMOTE</span></div>
-                  <div class="row-desc" data-i18n="demote_desc">Prevents blurry road mips while driving fast when RAM/VRAM are healthy.</div>
+                  <div class="row-lbl"><span data-i18n="ds_lbl">DirectStorage FIFO + Worker Shield</span><span class="flag-code">DSTORAGE_FIFO</span></div>
+                  <div class="row-desc" data-i18n="ds_desc">Drains realtime queues FIFO (-30% late textures downtown, +6% highway FPS).</div>
                 </div>
-                <select id="cfg_legion_tex_speed_demote" style="min-width:168px;">
-                  <option value="off" data-i18n="opt_sharp_on">Sharp Roads (Legion)</option>
-                  <option value="on" data-i18n="opt_sharp_off">Upstream Default</option>
+                <label class="switch"><input type="checkbox" id="cfg_dstorage_fifo" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="sg_lbl">Story Mission Crash Guard</span><span class="flag-code">SCRIPT_GUARD</span></div>
+                  <div class="row-desc" data-i18n="sg_desc">Recovers from two known story-mission script faults (+0x3de5030 / +0x4aad563).</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_script_guard" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="lowram_lbl">Low-RAM Alarm Threshold</span><span class="flag-code">LOW_RAM_MB</span></div>
+                  <div class="row-desc" data-i18n="lowram_desc">1024 MiB complements v0.9.1 graduated 16 GB RAM protection.</div>
+                </div>
+                <select id="cfg_legion_low_ram_mb" style="min-width:168px;">
+                  <option value="1024">1024 MiB (16 GB)</option>
+                  <option value="1536">1536 MiB</option>
+                  <option value="off">2048 MiB (Upstream)</option>
                 </select>
               </div>
 
@@ -1157,10 +1195,18 @@
 
               <div class="setting-row">
                 <div class="row-info">
-                  <div class="row-lbl"><span data-i18n="pace_lbl">Smooth Frame Pacing</span><span class="flag-code">VODKA v0.9.0</span></div>
+                  <div class="row-lbl"><span data-i18n="pace_lbl">Smooth Frame Pacing</span><span class="flag-code">VODKA v0.9.1</span></div>
                   <div class="row-desc" data-i18n="pace_desc">Smooths alternating CPU frames and automatically yields to FG.</div>
                 </div>
                 <label class="switch"><input type="checkbox" id="cfg_frame_pacing" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="mouse_lbl">High-Polling Mouse Batching</span><span class="flag-code">MOUSE_RAW_BATCH</span></div>
+                  <div class="row-desc" data-i18n="mouse_desc">Optional for 4000–8000 Hz gaming mice (reduces input-thread wakeups).</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_mouse_raw_batch" /><span class="sw-track"></span></label>
               </div>
 
               <div class="setting-row">
@@ -1254,10 +1300,10 @@
           <img src="/assets/logo.png" alt="Legion" />
           <div style="flex:1;">
             <div style="font-family:'LegionHeading',sans-serif; font-size:24px; color:#fff;">
-              LEGION <span style="color:var(--pink);">v0.5.0</span>
+              LEGION <span style="color:var(--pink);">v0.6.0</span>
             </div>
             <div style="color:var(--fg-2); font-size:12.5px; margin-top:3px;" data-i18n="about_desc">
-              Forked from VODKA v0.9.0 and maintained by FelpX under GNU GPL-3.0-or-later. Legion contains no copyrighted game files, saves, or shader caches.
+              Forked from VODKA v0.9.1 and maintained by FelpX under GNU GPL-3.0-or-later. Legion contains no copyrighted game files, saves, or shader caches.
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:11px;">
               <button class="btn pink-outline" id="btnOpenRepo">GitHub Repository</button>
@@ -1346,8 +1392,8 @@
 const I18N = {
   en: {
     nav_home: 'Home', nav_graphics: 'Graphics', nav_tuning: 'Legion Tuning', nav_logs: 'Logs & Tools', nav_about: 'About',
-    hero_eyebrow: 'RUNTIME · BASE VODKA v0.9.0',
-    hero_desc: 'Windows x64 PC runtime with D3D12 Agility SDK, DLSS / XeSS / FSR upscalers, smooth XeSS Frame Generation pacing, and 12 reversible Legion CPU & anti-hitch optimizations.',
+    hero_eyebrow: 'RUNTIME · BASE VODKA v0.9.1',
+    hero_desc: 'Windows x64 PC runtime with D3D12 Agility SDK, DLSS / XeSS / FSR upscalers, Raw Reflections, FIFO driving streaming, and 12 reversible Legion CPU & anti-hitch optimizations.',
     game_cfg_title: 'Game Configuration', game_dir_lbl: 'Game Directory',
     game_dir_sub: 'Folder containing game_scarlett_master.exe (kept 100% read-only).', browse: 'Browse',
     console_lbl: 'Console Profile', console_sub: 'Defines the emulated Xbox profile and VRAM budget.',
@@ -1364,27 +1410,31 @@ const I18N = {
     tex_lbl: 'Texture Detail', tex_desc: 'Higher detail uses more VRAM (Full ideal for 10–12 GB+).',
     opt_tex_high: 'High (Default / Full)', opt_tex_med: 'Medium (-1 Level / 8 GB)', opt_tex_low: 'Low (-2 Levels / 6 GB)',
     mblur_lbl: 'Motion Blur', mblur_desc: 'Softens fast camera motion.',
+    fp_lbl: 'First-Person Camera', fp_desc: 'Enables experimental first-person view mode.',
     upscale_title: 'Upscaling & Frame Generation', badge_rec: 'Recommended',
     up_lbl: 'Upscaler', up_desc: 'Image reconstruction technology.',
     upm_lbl: 'Upscaling Mode', upm_desc: 'Balance between performance and visual clarity.',
     opt_perf: 'Performance (50%)', opt_bal: 'Balanced (58%)', opt_qual: 'Quality (67%)', opt_uqual: 'Ultra Quality (77%)', opt_native: 'Native / DLAA (100%)',
     dlssp_lbl: 'DLSS Model (Preset)', dlssp_desc: 'Neural network model preset (Auto = K on RTX 20/30, M on 40/50).',
     opt_auto: 'Auto (Default)', sharp_lbl: 'Upscaler Sharpening', sharp_desc: 'Valid 10% engine steps (0 = Off, 20 = 0.2 subtle).',
+    rr_lbl: 'Ray Reconstruction & Raw Reflections', rr_desc: 'RTX only: RR denoises RT; RR + Raw unlocks sharper night water/road reflections.',
     fg_lbl: 'Frame Generation', fg_desc: 'Generates intermediate frames for higher fluidity.',
     fgg_lbl: 'Frame Generation Engine', fgg_desc: 'Technology used to generate frames.', opt_default: 'Default',
     reflex_lbl: 'NVIDIA Reflex', reflex_desc: 'Reduces end-to-end system input latency.',
     hud_title: 'HUD Theme (F9 / F10)', hud_desc: 'Color identity of the in-game overlay.',
-    tun_page_title: 'Legion Tuning', tun_page_sub: 'All 12 exclusive Legion runtime optimizations — 100% reversible for clean A/B testing.',
-    preset_legion: 'Legion Recommended (12 ON)', preset_vodka: 'Pure VODKA v0.9.0 (A/B)',
+    tun_page_title: 'Legion Tuning', tun_page_sub: 'All exclusive Legion & VODKA v0.9.1 optimizations — 100% reversible for clean A/B testing.',
+    preset_legion: 'Legion Recommended (All ON)', preset_vodka: 'Pure VODKA v0.9.1 (A/B)',
     v05_title: 'v0.5.0 — XeSS FG, Shadows & Memory',
     xell_lbl: 'Bypass Blocking XeLL Sleep', xell_desc: 'Keeps low-latency + 6 markers while cutting XeSS FG present_ms spikes.',
     hyst_lbl: 'XeSS FG 2-Frame Hysteresis', hyst_desc: 'Waits 2 consecutive valid frames before re-enabling FG after menus.',
     d16_lbl: 'D16_S8 Night Headlight Shadow Fix', d16_desc: '256× depth-bias scaling removes concentric headlight shadow rings at night.',
     lp_lbl: '2 MiB OS Large Pages (mimalloc)', lp_desc: 'Best for 32 GB+ RAM; safely falls back to 4 KiB pages if ungranted.',
     btn_lp: 'Grant 2 MiB Large Pages Privilege (Admin)',
-    v03_title: 'v0.3.0 — 16 GB RAM & Streaming', lowram_lbl: 'Low-RAM Alarm Threshold', lowram_desc: '1024 MiB prevents false low-RAM alarms on 16 GB PCs.',
-    demote_lbl: 'High-Speed Street Sharpness', demote_desc: 'Prevents blurry road mips while driving fast when RAM/VRAM are healthy.',
-    opt_sharp_on: 'Sharp Roads (Legion)', opt_sharp_off: 'Upstream Default',
+    v03_title: 'v0.6.0 — Streaming, 16 GB RAM & Missions', lowram_lbl: 'Low-RAM Alarm Threshold', lowram_desc: '1024 MiB complements v0.9.1 graduated 16 GB RAM protection.',
+    demote_lbl: 'High-Speed Street Streaming', demote_desc: 'Soft keeps road textures sharp at high speed and backs off cleanly under backlog.',
+    opt_speed_soft: 'Soft (Recommended)', opt_speed_off: 'Uncapped (Off)', opt_speed_title: 'Game Default',
+    ds_lbl: 'DirectStorage FIFO + Worker Shield', ds_desc: 'Drains realtime queues FIFO (-30% late textures downtown, +6% highway FPS).',
+    sg_lbl: 'Story Mission Crash Guard', sg_desc: 'Recovers from two known story-mission script faults (+0x3de5030 / +0x4aad563).',
     prio_lbl: 'Windows Process Priority', opt_prio_abv: 'Above Normal (Rec.)', opt_prio_nrm: 'Normal', opt_prio_hi: 'High',
     v04_title: 'v0.4.0 — CPU Latency & Anti-Hitch',
     asave_lbl: 'Async XGameSave FIFO Worker', asave_desc: 'Moves quota/read/delete off the title thread; eliminates 600–750 ms autosave stalls.',
@@ -1393,15 +1443,16 @@ const I18N = {
     empty_lbl: 'Empty Command-List Fast Path', empty_desc: 'Fast-skips empty command lists inside Host::submit.',
     bd_lbl: '5s Frame Telemetry Breakdown', bd_desc: 'Logs present/prep/thin_wait/empty_fast averages to logs/play.log.',
     core_title: 'Core Pacing & VRAM Cache', pace_lbl: 'Smooth Frame Pacing', pace_desc: 'Smooths alternating CPU frames and automatically yields to FG.',
+    mouse_lbl: 'High-Polling Mouse Batching', mouse_desc: 'Optional for 4000–8000 Hz gaming mice (reduces input-thread wakeups).',
     mips_lbl: 'Kept Mips Cache', mips_desc: 'Keeps recent road & building mips warm in VRAM.',
     logs_page_title: 'Logs & Tools', logs_page_sub: 'Live telemetry parsed from logs/play.log and quick maintenance shortcuts.',
     refresh: 'Refresh', open_logs: 'Logs Folder', open_legion: 'Legion Folder', open_game: 'Game Folder',
     st_fps: 'Base FPS (Med / Max)', st_xefg: 'XeSS FG Shown (Med)', st_prep: 'CPU PrepMs (Med)', st_vram: 'Peak VRAM / Errors',
     copy_log: 'Copy Tail', tools_title: 'Maintenance Tools', reset_btn: 'Reset Defaults',
     about_page_title: 'About Legion', about_page_sub: 'Open-source Windows x64 runtime & native control panel.',
-    about_desc: 'Forked from VODKA v0.9.0 and maintained by FelpX under GNU GPL-3.0-or-later. Legion contains no copyrighted game files, saves, or shader caches.',
+    about_desc: 'Forked from VODKA v0.9.1 and maintained by FelpX under GNU GPL-3.0-or-later. Legion contains no copyrighted game files, saves, or shader caches.',
     btn_releases: 'Releases', btn_report: 'Submit Benchmark / Issue', credits_title: 'Open-Source Credits & Upstream',
-    cr_vodka: 'Direct upstream base (v0.9.0): Smooth Frame Pacing, Triple Buffering, AVX2 shadow scans, Rain Fix, and shader ecosystem.',
+    cr_vodka: 'Direct upstream base (v0.9.1): Raw Reflections, FIFO driving streaming, GPU snapshot batching, graduated 16 GB RAM protection, road & shadow fixes.',
     cr_larp: 'Foundational D3D12 translation layer, shader translator, and HLE architecture.',
     cr_lmb: 'D16_S8 256× headlight shadow depth-bias scaling and 2 MiB OS Large Pages mimalloc pattern.',
     cr_teq: 'XeSS Frame Generation xellSleep bypass and 2-frame valid-tag resume hysteresis concepts.',
@@ -1419,8 +1470,8 @@ const I18N = {
   },
   pt: {
     nav_home: 'Início', nav_graphics: 'Gráficos', nav_tuning: 'Ajustes Legion', nav_logs: 'Logs e Ferramentas', nav_about: 'Sobre',
-    hero_eyebrow: 'RUNTIME · BASE VODKA v0.9.0',
-    hero_desc: 'Runtime para execução do jogo no PC com D3D12 Agility SDK, upscalers DLSS / XeSS / FSR, Frame Generation suave e 12 otimizações exclusivas Legion reversíveis.',
+    hero_eyebrow: 'RUNTIME · BASE VODKA v0.9.1',
+    hero_desc: 'Runtime para execução do jogo no PC com D3D12 Agility SDK, upscalers DLSS / XeSS / FSR, Raw Reflections, streaming FIFO dirigindo e 12 otimizações exclusivas Legion.',
     game_cfg_title: 'Configuração do jogo', game_dir_lbl: 'Pasta do jogo',
     game_dir_sub: 'Diretório onde o game_scarlett_master.exe está instalado (somente leitura).', browse: 'Selecionar',
     console_lbl: 'Perfil de console', console_sub: 'Define o perfil de console emulado e o orçamento de VRAM.',
@@ -1437,27 +1488,31 @@ const I18N = {
     tex_lbl: 'Detalhe das texturas', tex_desc: 'Mais detalhe consome mais VRAM (Alto ideal p/ 10–12 GB+).',
     opt_tex_high: 'Alto (Padrão / Full)', opt_tex_med: 'Médio (-1 nível / 8 GB)', opt_tex_low: 'Baixo (-2 níveis / 6 GB)',
     mblur_lbl: 'Desfoque de movimento', mblur_desc: 'Suaviza o movimento rápido da câmera.',
+    fp_lbl: 'Câmera em 1ª Pessoa', fp_desc: 'Ativa o modo experimental em primeira pessoa.',
     upscale_title: 'Upscaling e Frame Generation', badge_rec: 'Recomendado',
     up_lbl: 'Upscaler', up_desc: 'Tecnologia de reconstrução de imagem.',
     upm_lbl: 'Modo de Upscaling', upm_desc: 'Equilíbrio entre desempenho e qualidade.',
     opt_perf: 'Desempenho (50%)', opt_bal: 'Equilibrado (58%)', opt_qual: 'Qualidade (67%)', opt_uqual: 'Ultra Qualidade (77%)', opt_native: 'Nativo / DLAA (100%)',
     dlssp_lbl: 'Modelo DLSS (Preset)', dlssp_desc: 'Preset do modelo neural (Auto = K em RTX 20/30, M em 40/50).',
     opt_auto: 'Padrão (Auto)', sharp_lbl: 'Nitidez do Upscaler', sharp_desc: 'Passos válidos de 10% (0 = Off, 20 = 0.2 sutil).',
+    rr_lbl: 'Ray Reconstruction e Raw Reflections', rr_desc: 'Exige RTX: RR limpa o RT; RR + Raw entrega reflexos brutos mais nítidos à noite.',
     fg_lbl: 'Geração de quadros', fg_desc: 'Gera quadros intermediários para maior fluidez.',
     fgg_lbl: 'Motor de Frame Generation', fgg_desc: 'Tecnologia usada para gerar quadros.', opt_default: 'Padrão',
     reflex_lbl: 'NVIDIA Reflex', reflex_desc: 'Reduz a latência do sistema.',
     hud_title: 'Tema da HUD (F9 / F10)', hud_desc: 'Identidade de cores do overlay no jogo.',
-    tun_page_title: 'Ajustes Legion', tun_page_sub: 'Todas as 12 otimizações exclusivas Legion — 100% reversíveis para testes A/B limpos.',
-    preset_legion: 'Legion Recomendado (12 ON)', preset_vodka: 'VODKA v0.9.0 Puro (A/B)',
+    tun_page_title: 'Ajustes Legion', tun_page_sub: 'Otimizações exclusivas Legion + VODKA v0.9.1 — 100% reversíveis para testes A/B.',
+    preset_legion: 'Legion Recomendado (Tudo ON)', preset_vodka: 'VODKA v0.9.1 Puro (A/B)',
     v05_title: 'v0.5.0 — XeSS FG, Sombras e Memória',
     xell_lbl: 'Pular xellSleep Bloqueante', xell_desc: 'Mantém baixa latência + 6 marcadores e elimina picos de present_ms no XeSS FG.',
     hyst_lbl: 'Histerese de 2 Frames no XeSS FG', hyst_desc: 'Aguarda 2 frames válidos consecutivos antes de religar o FG após menus.',
     d16_lbl: 'Fix de Sombras de Farol D16_S8', d16_desc: 'Escala DepthBias 256× eliminando anéis concêntricos nos faróis à noite.',
     lp_lbl: 'Páginas Grandes 2 MiB (mimalloc)', lp_desc: 'Ideal para 32 GB+ RAM; volta para 4 KiB com segurança se inativo.',
     btn_lp: 'Conceder Privilégio 2 MiB Large Pages (Admin)',
-    v03_title: 'v0.3.0 — 16 GB RAM e Streaming', lowram_lbl: 'Limiar de Alerta de RAM Baixa', lowram_desc: '1024 MiB evita falsos alertas em PCs de 16 GB.',
-    demote_lbl: 'Nitidez das Ruas em Alta Velocidade', demote_desc: 'Impede o asfalto de borrar correndo rápido com folga de memória.',
-    opt_sharp_on: 'Ruas Nítidas (Legion)', opt_sharp_off: 'Padrão Upstream',
+    v03_title: 'v0.6.0 — Streaming, 16 GB RAM e Missões', lowram_lbl: 'Limiar de Alerta de RAM Baixa', lowram_desc: '1024 MiB complementa a proteção gradual de 16 GB RAM da v0.9.1.',
+    demote_lbl: 'Streaming de Ruas em Alta Velocidade', demote_desc: 'Soft mantém o asfalto nítido correndo rápido e recua sozinho se a fila encher.',
+    opt_speed_soft: 'Soft (Recomendado)', opt_speed_off: 'Sem Limite (Off)', opt_speed_title: 'Padrão do Jogo',
+    ds_lbl: 'DirectStorage FIFO + Worker Shield', ds_desc: 'Drena filas em ordem FIFO (-30% texturas atrasadas no centro, +6% FPS na rodovia).',
+    sg_lbl: 'Proteção de Missões da História', sg_desc: 'Recupera de 2 crashes conhecidos em missões (+0x3de5030 / +0x4aad563).',
     prio_lbl: 'Prioridade do Processo Windows', opt_prio_abv: 'Acima do Normal (Rec.)', opt_prio_nrm: 'Normal', opt_prio_hi: 'Alta',
     v04_title: 'v0.4.0 — Latência de CPU e Anti-Travadas',
     asave_lbl: 'XGameSave Assíncrono (FIFO)', asave_desc: 'Move quota/leitura/delete para fundo; elimina travadas de 600–750 ms nos saves.',
@@ -1466,15 +1521,16 @@ const I18N = {
     empty_lbl: 'Atalho Rápido p/ Listas Vazias', empty_desc: 'Pula command lists vazias direto em Host::submit.',
     bd_lbl: 'Telemetria por Frame a cada 5s', bd_desc: 'Grava médias de present/prep/thin_wait/empty_fast no logs/play.log.',
     core_title: 'Pacing e Cache de VRAM', pace_lbl: 'Smooth Frame Pacing', pace_desc: 'Suaviza frames alternados na CPU e cede automaticamente ao FG.',
+    mouse_lbl: 'Batching Mouse Alta Taxa (4–8 kHz)', mouse_desc: 'Opcional para mouses 4000–8000 Hz (reduz carga na thread de input).',
     mips_lbl: 'Cache de Mips Mantidos', mips_desc: 'Mantém texturas recentes de ruas/prédios aquecidas na VRAM.',
     logs_page_title: 'Logs e Ferramentas', logs_page_sub: 'Telemetria em tempo real lida de logs/play.log e atalhos de manutenção.',
     refresh: 'Atualizar', open_logs: 'Pasta Logs', open_legion: 'Pasta Legion', open_game: 'Pasta do Jogo',
     st_fps: 'FPS Base (Med / Máx)', st_xefg: 'XeSS FG na Tela (Med)', st_prep: 'CPU PrepMs (Med)', st_vram: 'VRAM Pico / Erros',
     copy_log: 'Copiar Log', tools_title: 'Ferramentas do Sistema', reset_btn: 'Restaurar Padrões',
     about_page_title: 'Sobre o Legion', about_page_sub: 'Runtime open-source Windows x64 e painel de controle nativo.',
-    about_desc: 'Fork de VODKA v0.9.0 mantido por FelpX sob licença GNU GPL-3.0-or-later. O Legion não inclui arquivos do jogo, saves nem shader caches.',
+    about_desc: 'Fork de VODKA v0.9.1 mantido por FelpX sob licença GNU GPL-3.0-or-later. O Legion não inclui arquivos do jogo, saves nem shader caches.',
     btn_releases: 'Releases', btn_report: 'Enviar Benchmark / Issue', credits_title: 'Créditos Open-Source e Base',
-    cr_vodka: 'Base direta upstream (v0.9.0): Smooth Frame Pacing, Triple Buffering, varredura AVX2, Rain Fix e ecossistema de shaders.',
+    cr_vodka: 'Base direta upstream (v0.9.1): Raw Reflections, streaming FIFO dirigindo, GPU snapshot batching, proteção gradual 16 GB RAM e fixes de estrada/sombras.',
     cr_larp: 'Camada base de tradução D3D12, tradutor de shaders e arquitetura HLE.',
     cr_lmb: 'Escala DepthBias 256× em D16_S8 para sombras de farol e suporte a Large Pages 2 MiB.',
     cr_teq: 'Conceitos de bypass do xellSleep e histerese de 2 frames no retorno do XeSS Frame Generation.',
@@ -1495,6 +1551,7 @@ const I18N = {
 let currentState = null;
 let currentLang = 'en';
 let selectedConsole = 'series-s';
+let selectedRr = 'off';
 let selectedFg = '2x';
 let selectedReflex = 'boost';
 
@@ -1577,13 +1634,19 @@ function readFormConfig() {
     frame_generation: selectedFg,
     frame_generator: val('cfg_frame_generator'),
     ray_tracing: chk('cfg_ray_tracing') ? 'hardware' : 'off',
+    ray_reconstruction: selectedRr === 'rr' || selectedRr === 'raw',
+    raw_reflections: selectedRr === 'raw',
     reflex: selectedReflex,
     texture_detail: val('cfg_texture_detail'),
     motion_blur: chk('cfg_motion_blur') ? 'default' : 'off',
-    first_person: currentState?.config?.first_person || 'off',
+    first_person: chk('cfg_first_person') ? 'on' : 'off',
     overlay_theme: activeTheme,
+    stream_speed_rule: val('cfg_stream_speed_rule'),
+    dstorage_fifo: chk('cfg_dstorage_fifo'),
+    script_guard: chk('cfg_script_guard'),
+    mouse_raw_batch: chk('cfg_mouse_raw_batch'),
     legion_low_ram_mb: val('cfg_legion_low_ram_mb'),
-    legion_tex_speed_demote: val('cfg_legion_tex_speed_demote'),
+    legion_tex_speed_demote: 'on',
     legion_priority: val('cfg_legion_priority'),
     legion_async_saves: chk('cfg_legion_async_saves'),
     legion_hires_sleep: chk('cfg_legion_hires_sleep'),
@@ -1619,6 +1682,9 @@ function populateForm(cfg) {
   document.getElementById('cfg_sharp_slider').value = sharpToSlider(cfg.upscaler_sharpening);
   paintSlider();
 
+  selectedRr = cfg.raw_reflections ? 'raw' : (cfg.ray_reconstruction ? 'rr' : 'off');
+  setSeg('segRr', selectedRr);
+
   selectedFg = ['off', '2x', '3x', '4x'].includes(cfg.frame_generation) ? cfg.frame_generation : '2x';
   setSeg('segFg', selectedFg);
   setVal('cfg_frame_generator', cfg.frame_generator);
@@ -1629,9 +1695,13 @@ function populateForm(cfg) {
 
   setVal('cfg_texture_detail', cfg.texture_detail);
   setChk('cfg_motion_blur', cfg.motion_blur && cfg.motion_blur !== 'off');
+  setChk('cfg_first_person', cfg.first_person === 'on' || cfg.first_person === '1' || cfg.first_person === 'true');
 
+  setVal('cfg_stream_speed_rule', cfg.stream_speed_rule || 'soft');
+  setChk('cfg_dstorage_fifo', cfg.dstorage_fifo !== false);
+  setChk('cfg_script_guard', cfg.script_guard !== false);
+  setChk('cfg_mouse_raw_batch', !!cfg.mouse_raw_batch);
   setVal('cfg_legion_low_ram_mb', cfg.legion_low_ram_mb);
-  setVal('cfg_legion_tex_speed_demote', cfg.legion_tex_speed_demote);
   setVal('cfg_legion_priority', cfg.legion_priority);
   setChk('cfg_legion_async_saves', cfg.legion_async_saves);
   setChk('cfg_legion_hires_sleep', cfg.legion_hires_sleep);
@@ -1848,7 +1918,20 @@ document.querySelectorAll('.console-card').forEach(card => {
 // Sharpening slider
 document.getElementById('cfg_sharp_slider').addEventListener('input', () => { paintSlider(); updateFooter(); });
 
-// Segmented controls (FG & Reflex)
+// Segmented controls (RR/Raw, FG & Reflex)
+document.querySelectorAll('#segRr .seg-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    selectedRr = b.dataset.val;
+    setSeg('segRr', selectedRr);
+    if (selectedRr === 'raw') {
+      document.getElementById('cfg_upscaler').value = 'dlss';
+      showToast('info', currentLang === 'pt'
+        ? 'Raw Reflections requer NVIDIA RTX + DLSS (ativado automaticamente)'
+        : 'Raw Reflections requires NVIDIA RTX + DLSS (auto-selected)');
+    }
+    updateFooter();
+  });
+});
 document.querySelectorAll('#segFg .seg-btn').forEach(b => {
   b.addEventListener('click', () => { selectedFg = b.dataset.val; setSeg('segFg', selectedFg); updateFooter(); });
 });
@@ -1872,10 +1955,11 @@ document.querySelectorAll('select, input').forEach(el => {
 // Tuning Presets
 document.getElementById('btnPresetLegion').onclick = () => {
   ['cfg_legion_async_saves','cfg_legion_hires_sleep','cfg_legion_card_heap_ahead','cfg_legion_empty_list_fast',
-   'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias','cfg_frame_pacing']
+   'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias',
+   'cfg_frame_pacing','cfg_dstorage_fifo','cfg_script_guard']
     .forEach(id => document.getElementById(id).checked = true);
   document.getElementById('cfg_legion_low_ram_mb').value = '1024';
-  document.getElementById('cfg_legion_tex_speed_demote').value = 'off';
+  document.getElementById('cfg_stream_speed_rule').value = 'soft';
   document.getElementById('cfg_legion_priority').value = 'above_normal';
   send({ cmd: 'saveConfig', config: readFormConfig() });
 };
@@ -1883,8 +1967,9 @@ document.getElementById('btnPresetVodka').onclick = () => {
   ['cfg_legion_async_saves','cfg_legion_hires_sleep','cfg_legion_card_heap_ahead','cfg_legion_empty_list_fast',
    'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias','cfg_large_pages']
     .forEach(id => document.getElementById(id).checked = false);
+  ['cfg_frame_pacing','cfg_dstorage_fifo','cfg_script_guard'].forEach(id => document.getElementById(id).checked = true);
   document.getElementById('cfg_legion_low_ram_mb').value = 'off';
-  document.getElementById('cfg_legion_tex_speed_demote').value = 'on';
+  document.getElementById('cfg_stream_speed_rule').value = 'title';
   document.getElementById('cfg_legion_priority').value = 'normal';
   send({ cmd: 'saveConfig', config: readFormConfig() });
 };

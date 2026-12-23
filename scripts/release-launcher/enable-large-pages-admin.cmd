@@ -6,7 +6,7 @@ if %errorlevel% neq 0 (
     powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
     exit /b
 )
-echo === Legion v0.5.0 - Enable 2 MiB OS Large Pages (SeLockMemoryPrivilege) ===
+echo === Legion v0.6.0 - Enable 2 MiB OS Large Pages (SeLockMemoryPrivilege) ===
 echo Granting SeLockMemoryPrivilege to %USERDOMAIN%\%USERNAME%...
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference='Stop';" ^

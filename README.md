@@ -5,14 +5,14 @@
 <h1 align="center">Legion</h1>
 
 <p align="center">
-  <strong>Custom Windows x64 runtime forked from <a href="https://github.com/skuza-oss/vodka">VODKA v0.9.0</a></strong><br/>
-  Focused on CPU frame-prep latency (<code>PrepMs</code>), XeSS FG frame pacing, anti-hitch stability, high-speed texture streaming, 16 GB RAM resilience, and custom HUD identity.
+  <strong>Custom Windows x64 runtime forked from <a href="https://github.com/skuza-oss/vodka">VODKA v0.9.1</a></strong><br/>
+  Focused on CPU frame-prep latency (<code>PrepMs</code>), XeSS FG frame pacing, anti-hitch stability, FIFO driving streaming, 16 GB RAM resilience, Raw Reflections, and a native OLED control panel.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-ff1493.svg" alt="License: GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Version-v0.5.0-ff1493.svg" alt="Version: v0.5.0" />
-  <img src="https://img.shields.io/badge/Base-VODKA%20v0.9.0-2ee6c5.svg" alt="Base: VODKA v0.9.0" />
+  <img src="https://img.shields.io/badge/Version-v0.6.0-ff1493.svg" alt="Version: v0.6.0" />
+  <img src="https://img.shields.io/badge/Base-VODKA%20v0.9.1-2ee6c5.svg" alt="Base: VODKA v0.9.1" />
   <img src="https://img.shields.io/badge/Platform-Windows%20x64%20(D3D12)-0b0a0c.svg" alt="Platform: Windows x64" />
 </p>
 
@@ -20,9 +20,9 @@
 
 > **Legal Notice:** Legion is an open-source runtime translation layer. It does **not** include any game files, copyrighted assets, saves, or shader caches. You must provide your own legally obtained game directory.
 
-## What's New in Legion (`v0.5.0`)
+## What's New in Legion (`v0.6.0`)
 
-Rebased directly onto **VODKA v0.9.0** (`394` upstream commits) — inheriting **Smooth Frame Pacing**, native **Triple Buffering**, **AVX2 shadow-memory scans**, **DirectStorage driving-freeze fixes** (`#4993`, ZLIB disk writes off by default), **16× Anisotropic Filtering**, **Rain Fix**, NVIDIA clothing/hair/night-glass/headlight-speckle fixes, and **100% shader-cache parity with VODKA v0.9.0** — Legion adds **12 opt-in runtime optimizations & diagnostics**, a clean **Barlow Condensed / Barlow Medium** HUD with custom themes (`legion` & `legion-wine`), and native CPU/PGO build tooling.
+Rebased directly onto **VODKA v0.9.1** (`264` files upgraded with **0 NVIDIA shader-cache invalidation**) — inheriting **Raw Reflections (`LARP_RR_RAW` + DLSS Ray Reconstruction)**, **FIFO DirectStorage driving streaming & worker shield** (`-30%` late textures downtown, `+6.2%` highway FPS), **GPU snapshot batching** (`#5258`, lower CPU `PrepMs`), **graduated 16 GB RAM protection** (`ram.rs`), **road headlight ring fix** (`d4f7cbbbf181e452`), **local-shadow 8×8 dark tile fix** (`#1601`), **auto-restored Draw Distance / LOD on load**, **2 story-mission script crash guards** (`LARP_SCRIPT_GUARD`), **Smooth Frame Pacing**, and **16× Anisotropic Filtering** — Legion adds **12 opt-in runtime optimizations**, an upgraded **`LegionLauncher.exe` v0.6.0** control panel with custom OLED chamfered neon `L` icon, and native CPU/PGO build tooling.
 
 ### Exclusive Runtime Flags (`LEGION_*`)
 
@@ -54,7 +54,7 @@ Every Legion feature is reversible via environment variable for clean A/B testin
 ## Quick Start
 
 ### Option A — Portable Release (Recommended, 2 Clicks)
-1. Download **`Legion-v0.5.0-windows-x86_64-v3.zip`** from the **[GitHub Releases](https://github.com/legiongrs/Legion/releases/latest)** page (universal `x86-64-v3` + Fat LTO build — compatible with Intel 4th-gen+ and AMD Ryzen CPUs).
+1. Download **`Legion-v0.6.0-windows-x86_64-v3.zip`** from the **[GitHub Releases](https://github.com/legiongrs/Legion/releases/latest)** page (universal `x86-64-v3` + Fat LTO build — compatible with Intel 4th-gen+ and AMD Ryzen CPUs).
 2. Extract to its own clean folder (e.g. `D:\Games\Legion\`) — never inside another build's folder.
 3. Double-click **`LegionLauncher.exe`**:
    - Click **Browse** to select your legally obtained game folder (containing `game_scarlett_master.exe`).

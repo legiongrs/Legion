@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const TITLE_ID: &str = "7952987A";
-pub const LAUNCHER_VERSION: &str = "0.5.0";
-pub const UPSTREAM_BASE: &str = "VODKA v0.9.0";
+pub const LAUNCHER_VERSION: &str = "0.6.0";
+pub const UPSTREAM_BASE: &str = "VODKA v0.9.1";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -26,6 +26,8 @@ pub struct LauncherConfig {
     pub frame_generation: String,
     pub frame_generator: String,
     pub ray_tracing: String,
+    pub ray_reconstruction: bool,
+    pub raw_reflections: bool,
     pub reflex: String,
     pub texture_detail: String,
     pub motion_blur: String,
@@ -34,7 +36,11 @@ pub struct LauncherConfig {
     // HUD Theme
     pub overlay_theme: String,
 
-    // Legion v0.3 + v0.4 + v0.5 exclusive flags
+    // VODKA v0.9.1 + Legion v0.3..v0.6 exclusive flags
+    pub stream_speed_rule: String,
+    pub dstorage_fifo: bool,
+    pub script_guard: bool,
+    pub mouse_raw_batch: bool,
     pub legion_low_ram_mb: String,
     pub legion_tex_speed_demote: String,
     pub legion_priority: String,
@@ -74,6 +80,8 @@ impl Default for LauncherConfig {
             frame_generation: "2x".into(),
             frame_generator: "xess".into(),
             ray_tracing: "hardware".into(),
+            ray_reconstruction: false,
+            raw_reflections: false,
             reflex: "boost".into(),
             texture_detail: "default".into(),
             motion_blur: "off".into(),
@@ -81,8 +89,12 @@ impl Default for LauncherConfig {
 
             overlay_theme: "legion".into(),
 
+            stream_speed_rule: "soft".into(),
+            dstorage_fifo: true,
+            script_guard: true,
+            mouse_raw_batch: false,
             legion_low_ram_mb: "1024".into(),
-            legion_tex_speed_demote: "off".into(),
+            legion_tex_speed_demote: "on".into(),
             legion_priority: "above_normal".into(),
             legion_async_saves: true,
             legion_hires_sleep: true,
@@ -205,6 +217,8 @@ impl LauncherConfig {
                     "upscaler_sharpening" => self.upscaler_sharpening = val,
                     "frame_generation" => self.frame_generation = val,
                     "frame_generator" => self.frame_generator = val,
+                    "ray_reconstruction" => self.ray_reconstruction = matches!(val.as_str(), "on" | "1" | "true"),
+                    "raw_reflections" => self.raw_reflections = matches!(val.as_str(), "on" | "1" | "true"),
                     "reflex" => self.reflex = val,
                     "texture_detail" => self.texture_detail = val,
                     "motion_blur" => self.motion_blur = val,
@@ -296,12 +310,22 @@ impl LauncherConfig {
             }
         }
 
+        // VODKA v0.9.1 streaming, stability & input knobs
+        if matches!(self.stream_speed_rule.as_str(), "soft" | "off") {
+            push(&mut env, "LARP_STREAM_SPEED_RULE", self.stream_speed_rule.clone());
+        } else if self.legion_tex_speed_demote == "off" {
+            push(&mut env, "LEGION_TEX_SPEED_DEMOTE", "off".into());
+        }
+        push(&mut env, "LARP_DSTORAGE_BARRIER_PRIO", if self.dstorage_fifo { "1" } else { "0" }.into());
+        push(&mut env, "LARP_DSTORAGE_SHIELD", if self.dstorage_fifo { "1" } else { "0" }.into());
+        push(&mut env, "LARP_SCRIPT_GUARD", if self.script_guard { "1" } else { "0" }.into());
+        if self.mouse_raw_batch {
+            push(&mut env, "LARP_MOUSE_RAW_BATCH", "1".into());
+        }
+
         // Legion exclusive flags
         if self.legion_low_ram_mb != "off" && !self.legion_low_ram_mb.trim().is_empty() {
             push(&mut env, "LEGION_LOW_RAM_MB", self.legion_low_ram_mb.clone());
-        }
-        if self.legion_tex_speed_demote == "off" {
-            push(&mut env, "LEGION_TEX_SPEED_DEMOTE", "off".into());
         }
         if self.legion_priority != "normal" && !self.legion_priority.trim().is_empty() {
             push(&mut env, "LEGION_PRIORITY", self.legion_priority.clone());
@@ -326,10 +350,14 @@ impl LauncherConfig {
 /// comment and every `[untested]` / custom key intact.
 pub fn merge_picture_settings(existing: &str, cfg: &LauncherConfig) -> String {
     let mut updates: BTreeMap<&'static str, String> = BTreeMap::new();
+    let rr_on = cfg.ray_reconstruction || cfg.raw_reflections;
+    let upscaler = if cfg.raw_reflections { "dlss".to_string() } else { cfg.upscaler.clone() };
     updates.insert("frame_rate", "60".into());
-    updates.insert("upscaler", cfg.upscaler.clone());
+    updates.insert("upscaler", upscaler);
     updates.insert("upscaler_mode", cfg.upscaler_mode.clone());
     updates.insert("upscaler_sharpening", cfg.upscaler_sharpening.clone());
+    updates.insert("ray_reconstruction", if rr_on { "on" } else { "off" }.into());
+    updates.insert("raw_reflections", if cfg.raw_reflections { "on" } else { "off" }.into());
     updates.insert("frame_generation", cfg.frame_generation.clone());
     updates.insert("frame_generator", cfg.frame_generator.clone());
     updates.insert("reflex", cfg.reflex.clone());
@@ -339,7 +367,7 @@ pub fn merge_picture_settings(existing: &str, cfg: &LauncherConfig) -> String {
 
     if existing.trim().is_empty() {
         let mut out = String::from(
-            "; Managed by Legion Launcher v0.5.0 (base VODKA v0.9.0)\r\n\r\n[picture]\r\n",
+            "; Managed by Legion Launcher v0.6.0 (base VODKA v0.9.1)\r\n\r\n[picture]\r\n",
         );
         for (k, v) in &updates {
             out.push_str(&format!("{k} = {v}\r\n"));
@@ -625,7 +653,10 @@ mod tests {
         assert!(has("LEGION_EMPTY_LIST_FAST", "on"));
         assert!(has("LEGION_FRAME_BREAKDOWN", "on"));
         assert!(has("LEGION_LOW_RAM_MB", "1024"));
-        assert!(has("LEGION_TEX_SPEED_DEMOTE", "off"));
+        assert!(has("LARP_STREAM_SPEED_RULE", "soft"));
+        assert!(has("LARP_DSTORAGE_BARRIER_PRIO", "1"));
+        assert!(has("LARP_DSTORAGE_SHIELD", "1"));
+        assert!(has("LARP_SCRIPT_GUARD", "1"));
         assert!(has("LEGION_PRIORITY", "above_normal"));
         assert!(has("LARP_XESS_FG", "2"));
     }
