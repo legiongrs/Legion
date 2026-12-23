@@ -2,7 +2,7 @@
 .SYNOPSIS
 Packages a clean, redistributable Legion Windows x64 release ZIP and SHA256SUMS.txt into dist/v<Version>/.
 .EXAMPLE
-.\scripts\package-release.ps1 -Version 0.5.0 -Variant x86_64-v3 -ExePath "target\x86_64-pc-windows-msvc\release\legion.exe"
+.\scripts\package-release.ps1 -Version 0.5.0 -Variant x86_64-v3 -ExePath "target\x86_64-pc-windows-msvc\release\legion.exe" -LauncherExePath "legion-launcher\target\release\LegionLauncher.exe"
 .\scripts\package-release.ps1 -Version 0.5.0 -Variant Launcher-Kit -NoExe
 #>
 [CmdletBinding()]
@@ -11,6 +11,7 @@ param(
     [Parameter(Mandatory)]
     [string]$Variant,
     [string]$ExePath = '',
+    [string]$LauncherExePath = '',
     [string]$ShaderDir = '',
     [switch]$NoExe
 )
@@ -29,6 +30,14 @@ if (-not $NoExe) {
         throw "Executable not found: $ExePath"
     }
 }
+if (-not [string]::IsNullOrWhiteSpace($LauncherExePath)) {
+    if (-not [IO.Path]::IsPathRooted($LauncherExePath)) {
+        $LauncherExePath = Join-Path $repo $LauncherExePath
+    }
+    if (-not (Test-Path -LiteralPath $LauncherExePath -PathType Leaf)) {
+        throw "Launcher executable not found: $LauncherExePath"
+    }
+}
 
 if ([string]::IsNullOrWhiteSpace($ShaderDir)) {
     $ShaderDir = Join-Path $repo 'target\shader-replace'
@@ -45,9 +54,12 @@ if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recu
 if (Test-Path -LiteralPath $zipPath)  { Remove-Item -LiteralPath $zipPath -Force }
 New-Item -ItemType Directory -Force $stageDir | Out-Null
 
-# 1. Core binary (omitted when -NoExe is set)
+# 1. Core runtime & GUI launcher binaries
 if (-not $NoExe) {
     Copy-Item -LiteralPath $ExePath -Destination (Join-Path $stageDir 'legion.exe') -Force
+}
+if (-not [string]::IsNullOrWhiteSpace($LauncherExePath)) {
+    Copy-Item -LiteralPath $LauncherExePath -Destination (Join-Path $stageDir 'LegionLauncher.exe') -Force
 }
 
 # 2. Compiled replacement shaders (excluding RETIRED)
@@ -93,9 +105,18 @@ if (Test-Path -LiteralPath $licSrc) {
 
 # 5. Per-package SHA256SUMS.txt
 $exeHash = $null
+$launcherHash = $null
+$hashLines = @()
+if (-not [string]::IsNullOrWhiteSpace($LauncherExePath)) {
+    $launcherHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'LegionLauncher.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hashLines += "$launcherHash  LegionLauncher.exe"
+}
 if (-not $NoExe) {
     $exeHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'legion.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath (Join-Path $stageDir 'SHA256SUMS.txt') -Value "$exeHash  legion.exe" -Encoding ASCII
+    $hashLines += "$exeHash  legion.exe"
+}
+if ($hashLines.Count -gt 0) {
+    Set-Content -LiteralPath (Join-Path $stageDir 'SHA256SUMS.txt') -Value $hashLines -Encoding ASCII
 }
 
 # 6. Zip cleanly
@@ -106,5 +127,6 @@ Remove-Item -LiteralPath $stageDir -Recurse -Force
 $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $zipMB = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 2)
 Write-Host "Packaged: $zipPath ($zipMB MB)"
-Write-Host "  ZIP SHA-256: $zipHash"
-if ($exeHash) { Write-Host "  EXE SHA-256: $exeHash" }
+Write-Host "  ZIP SHA-256:      $zipHash"
+if ($launcherHash) { Write-Host "  LAUNCHER SHA-256: $launcherHash" }
+if ($exeHash)      { Write-Host "  EXE SHA-256:      $exeHash" }

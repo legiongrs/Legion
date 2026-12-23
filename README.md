@@ -43,22 +43,32 @@ Every Legion feature is reversible via environment variable for clean A/B testin
 | `LEGION_TEX_SPEED_DEMOTE` | `off` | `on` (upstream) | Raises the title's high-speed mip demotion threshold (`28.0 → 999.0`) while VRAM/RAM are healthy to keep road textures sharp at high driving speeds, automatically restoring `28.0` if memory pressure triggers. |
 | `LEGION_PRIORITY` | `above_normal` | unchanged | Sets the Win32 process priority class (`normal`, `above_normal`, `high`) at startup to reduce background app interference without starving OS audio or GPU drivers. |
 
-### Visual & HUD Identity
+### Visual, Launcher & HUD Identity
+- **Exclusive Control Panel (`LegionLauncher.exe`):** Standalone native Windows GUI built in pure Rust + Edge WebView2 (`legion-launcher/`) with OLED graphite `#0b0a0c`, neon `#ff1493`, cyan-mint `#2ee6c5`, live **EN / PT-BR** switcher, 4 tabs (*Play*, *Graphics*, *Legion Tuning*, *Logs & Tools*), automatic runtime installer, non-destructive `settings.ini` editor, 1-click *Legion Recommended* vs *Pure VODKA v0.9.0 A/B* presets, and live `logs/play.log` telemetry.
 - **Typography:** Hybrid **Barlow Condensed** (headers/FPS/tabs) + **Barlow Medium** (body text, SIL OFL) with fixed tabular digit advance widths so FPS counters never jitter horizontally.
-- **Themes:** Native **`legion`** (OLED graphite `#0b0a0c` + neon `#ff1493` + cyan-mint `#2ee6c5`) and **`legion-wine`** (`#10050b` + `#ffffff` + `#ff1493`), selectable via `LARP_OVERLAY_THEME`.
+- **Themes:** Native **`legion`** (OLED graphite `#0b0a0c` + neon `#ff1493` + cyan-mint `#2ee6c5`) and **`legion-wine`** (`#10050b` + `#ffffff` + `#ff1493`), selectable in `LegionLauncher.exe` or via `LARP_OVERLAY_THEME`.
 - **Overlay:** Chamfered octagon `L` emblem, `3 px` neon top accent bar on `F9` / `F10` / notices, `4 px` tactical corners, and custom high-res Windows icon (`legion.ico`).
 
 ---
 
-## Quick Start (Build & Launch)
+## Quick Start
 
-### Prerequisites (Windows x64)
+### Option A — Portable Release (Recommended, 2 Clicks)
+1. Download **`Legion-v0.5.0-windows-x86_64-v3.zip`** from the **[GitHub Releases](https://github.com/legiongrs/Legion/releases/latest)** page (universal `x86-64-v3` + Fat LTO build — compatible with Intel 4th-gen+ and AMD Ryzen CPUs).
+2. Extract to its own clean folder (e.g. `D:\Games\Legion\`) — never inside another build's folder.
+3. Double-click **`LegionLauncher.exe`**:
+   - Click **Browse** to select your legally obtained game folder (containing `game_scarlett_master.exe`).
+   - Click **Install Runtimes** once (downloads and SHA-256-verifies official D3D12 Agility SDK, DLSS, Streamline, FSR, XeSS, and SDL3 DLLs directly from their publishers).
+   - *(NVIDIA GPUs — recommended once per driver update)* Click **NVIDIA 2 GB Shader Heap** in the *Logs & Tools* tab (or run `setup-nv-shader-heap-admin.cmd` as Administrator).
+   - Tune graphics, HUD theme, and `LEGION_*` flags before launch, then click **PLAY LEGION**.
+4. **In-game controls:** **`F9`** toggles the performance HUD, **`F10`** opens live settings. *(You can also launch via CLI with `play-legion.cmd`.)*
+
+### Option B — Build from Source (Native CPU & Custom PGO)
+
+#### Prerequisites (Windows x64)
 - **[Rust (`rustup`)](https://rustup.rs/)** matching `rust-toolchain.toml` (`rustup component add llvm-tools` for PGO)
 - **[Visual Studio 2022 Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022)** (*Desktop development with C++* / MSVC x64 + Windows 11 SDK with `dxc.exe` and `rc.exe`)
 - **[Git for Windows](https://git-scm.com/download/win)**
-
-### 1. Build & Deploy into an Isolated Folder
-You can also download the **[Launcher Kit](https://github.com/legiongrs/Legion/releases)** archive (isolated launcher, runtime downloader, compiled shaders, and licenses) or let `build-legion.ps1 -Deploy` initialize a fresh folder automatically:
 
 ```powershell
 git clone https://github.com/legiongrs/Legion.git
@@ -73,20 +83,17 @@ cd Legion
 # Custom PGO trained on your own hardware (recommended for maximum CPU gains):
 .\scripts\build-legion.ps1 -Mode pgo-gen -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
 # Set $env:LLVM_PROFILE_FILE = "$PWD\pgo-data\legion-%p.profraw" (never use %m with pgo-flush),
-# drive 5-8 min in dense city via play-legion.cmd, close cleanly, then:
+# drive 5-8 min in dense city via LegionLauncher.exe or play-legion.cmd, close cleanly, then:
 .\scripts\build-legion.ps1 -Mode pgo-use -TargetCpu native -Deploy -DeployDir "D:\Games\Legion"
+
+# Optional: build the standalone LegionLauncher.exe GUI from source (pure Rust, no Node.js required)
+cd legion-launcher
+cargo build --release
+copy target\release\LegionLauncher.exe "D:\Games\Legion\LegionLauncher.exe"
 ```
 
-### 2. First Launch
-1. **(NVIDIA GPUs — recommended once per driver update):** Right-click **`setup-nv-shader-heap-admin.cmd`** → **Run as Administrator** to configure the 2048 MiB shader heap profile (`legion.exe nv-profile --mb 2048`).
-2. *(Optional, 32 GB+ RAM recommended)* Right-click **`enable-large-pages-admin.cmd`** → **Run as Administrator** (and sign out/in once) to enable 2 MiB OS Large Pages for `mimalloc`.
-3. **Double-click `play-legion.cmd`:**
-   - On first run, paste the full path to your game directory (containing `game_scarlett_master.exe`), saved to `game-dir.txt`.
-   - If `D3D12\D3D12Core.dll` is missing, `scripts\get-runtimes.ps1` automatically downloads and SHA-256-verifies official D3D12 Agility SDK, DLSS, Streamline, FSR, XeSS, and SDL3 runtimes directly from their publishers.
-4. **In-game controls:** **`F9`** toggles the performance HUD, **`F10`** opens live settings.
-
 ### How to Share Test Results
-Open a **[Playtest & Benchmark Report](https://github.com/legiongrs/Legion/issues/new/choose)** with your CPU, GPU (VRAM), RAM, driver version, build mode (`fast` / `release` / `pgo-use`), and **`logs/play.log`** (`LEGION_FRAME_BREAKDOWN=on` is enabled by default).
+Open a **[Playtest & Benchmark Report](https://github.com/legiongrs/Legion/issues/new/choose)** with your CPU, GPU (VRAM), RAM, driver version, build mode (`x86_64-v3` / `fast` / `release` / `pgo-use`), and **`logs/play.log`** (`LEGION_FRAME_BREAKDOWN=on` is enabled by default).
 
 ---
 

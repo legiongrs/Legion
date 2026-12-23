@@ -8,6 +8,7 @@ node_modules/
 /apps/launcher/dist/
 /launcher/src-tauri/target/
 /launcher/dist/
+/legion-launcher/target/
 
 *.log
 *.part

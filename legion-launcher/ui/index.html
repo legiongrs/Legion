@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>LEGION v0.5.0</title>
+<style>
+  @font-face { font-family: 'LegionHead'; src: url('/fonts/Heading.ttf') format('truetype'); font-weight: 700; }
+  @font-face { font-family: 'LegionHead'; src: url('/fonts/SemiBold.ttf') format('truetype'); font-weight: 600; }
+  @font-face { font-family: 'LegionDisplay'; src: url('/fonts/ItalicBlack.ttf') format('truetype'); font-weight: 900; font-style: italic; }
+  @font-face { font-family: 'LegionBody'; src: url('/fonts/Regular.ttf') format('truetype'); font-weight: 400; }
+
+  :root {
+    --bg: #0b0a0c;
+    --surface: #131116;
+    --surface-2: #1b1720;
+    --surface-3: #241e2b;
+    --border: rgba(255, 255, 255, 0.08);
+    --pink: #ff1493;
+    --pink-glow: rgba(255, 20, 147, 0.32);
+    --pink-soft: rgba(255, 20, 147, 0.14);
+    --cyan: #2ee6c5;
+    --cyan-soft: rgba(46, 230, 197, 0.13);
+    --warn: #ffb020;
+    --err: #ff4769;
+    --fg: #f4eef2;
+    --muted: #9b92a3;
+    --radius: 6px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body {
+    height: 100%; width: 100%; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font-family: 'LegionBody', 'Segoe UI', sans-serif;
+    font-size: 13.5px; line-height: 1.45;
+  }
+
+  /* Subtle ambient glow */
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(620px 320px at 14% -8%, rgba(255,20,147,0.16), transparent 65%),
+      radial-gradient(520px 280px at 92% 108%, rgba(46,230,197,0.10), transparent 65%);
+  }
+
+  .app {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-rows: 58px 1fr 72px;
+    height: 100vh; width: 100vw;
+  }
+
+  /* TOP BAR */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 22px;
+    background: rgba(14, 12, 17, 0.92);
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+  .topbar::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--pink) 0%, #ff5ab3 55%, var(--cyan) 100%);
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand img {
+    width: 34px; height: 34px; border-radius: 6px;
+    box-shadow: 0 0 16px var(--pink-glow);
+    border: 1px solid rgba(255,20,147,0.45);
+  }
+  .brand-title {
+    font-family: 'LegionDisplay', 'LegionHead', sans-serif;
+    font-size: 23px; letter-spacing: 2px; color: #fff; line-height: 1;
+  }
+  .brand-sub {
+    font-family: 'LegionHead', sans-serif; font-size: 11px; letter-spacing: 1.3px;
+    text-transform: uppercase; color: var(--cyan); margin-top: 2px;
+  }
+
+  .nav { display: flex; gap: 6px; height: 100%; align-items: center; }
+  .nav-btn {
+    position: relative; height: 40px; padding: 0 16px;
+    background: transparent; border: 1px solid transparent; border-radius: var(--radius);
+    color: var(--muted); cursor: pointer;
+    font-family: 'LegionHead', sans-serif; font-size: 15px; font-weight: 600;
+    letter-spacing: 1px; text-transform: uppercase;
+    transition: all 0.14s ease;
+  }
+  .nav-btn:hover { color: var(--fg); background: rgba(255,255,255,0.04); }
+  .nav-btn.active {
+    color: #fff; background: var(--pink-soft);
+    border-color: rgba(255, 20, 147, 0.35);
+  }
+  .nav-btn.active::after {
+    content: ''; position: absolute; left: 10px; right: 10px; bottom: -10px;
+    height: 3px; background: var(--pink); border-radius: 2px 2px 0 0;
+    box-shadow: 0 0 10px var(--pink);
+  }
+
+  .lang-switch {
+    display: flex; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 2px; gap: 2px;
+  }
+  .lang-btn {
+    border: none; background: transparent; color: var(--muted);
+    font-family: 'LegionHead', sans-serif; font-size: 12px; font-weight: 700;
+    letter-spacing: 0.8px; padding: 5px 10px; border-radius: 4px; cursor: pointer;
+    transition: all 0.12s;
+  }
+  .lang-btn.active { background: var(--pink); color: #fff; }
+
+  /* MAIN CONTENT */
+  .main {
+    overflow-y: auto; padding: 20px 24px 26px;
+    scrollbar-width: thin; scrollbar-color: rgba(255,20,147,0.4) transparent;
+  }
+  .main::-webkit-scrollbar { width: 7px; }
+  .main::-webkit-scrollbar-thumb { background: rgba(255,20,147,0.38); border-radius: 4px; }
+
+  .tab { display: none; animation: fadeIn 0.15s ease; }
+  .tab.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* HERO CARD */
+  .hero {
+    display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: center;
+    padding: 20px 24px; margin-bottom: 18px;
+    background: linear-gradient(125deg, rgba(255,20,147,0.14) 0%, rgba(19,17,22,0.96) 52%, rgba(46,230,197,0.08) 100%);
+    border: 1px solid rgba(255,20,147,0.28);
+    border-radius: var(--radius);
+    position: relative; overflow: hidden;
+  }
+  .hero::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+    background: var(--pink); box-shadow: 0 0 14px var(--pink);
+  }
+  .hero h1 {
+    font-family: 'LegionDisplay', 'LegionHead', sans-serif;
+    font-size: 30px; letter-spacing: 1.5px; color: #fff; margin-bottom: 4px;
+  }
+  .hero p { color: #cfc6d6; max-width: 640px; font-size: 13.5px; }
+  .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .badge {
+    font-family: 'LegionHead', sans-serif; font-size: 12px; letter-spacing: 0.8px;
+    text-transform: uppercase; padding: 3px 9px; border-radius: 4px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--fg);
+  }
+  .badge.pink { border-color: rgba(255,20,147,0.5); color: #ff7cc2; background: var(--pink-soft); }
+  .badge.cyan { border-color: rgba(46,230,197,0.45); color: var(--cyan); background: var(--cyan-soft); }
+  .hero-logo {
+    width: 96px; height: 96px; border-radius: 10px;
+    box-shadow: 0 0 28px var(--pink-glow); border: 1px solid rgba(255,20,147,0.5);
+  }
+
+  /* GRID & CARDS */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 960px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .card-title {
+    font-family: 'LegionHead', sans-serif; font-size: 16px; font-weight: 700;
+    letter-spacing: 1px; text-transform: uppercase; color: #fff;
+  }
+  .card-tag {
+    font-family: 'LegionHead', sans-serif; font-size: 11px; letter-spacing: 0.8px;
+    text-transform: uppercase; color: var(--cyan);
+  }
+
+  /* FORM ROWS */
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.045);
+  }
+  .row:last-child { border-bottom: none; padding-bottom: 2px; }
+  .row-info { flex: 1; min-width: 0; }
+  .row-label { font-weight: 600; color: #f3edf1; font-size: 13.5px; }
+  .row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .flag-code {
+    font-family: Consolas, monospace; font-size: 11px; color: var(--cyan);
+    background: rgba(46,230,197,0.09); padding: 1px 5px; border-radius: 3px;
+    margin-left: 6px;
+  }
+
+  select, input[type="text"] {
+    background: var(--surface-2); color: var(--fg);
+    border: 1px solid rgba(255,255,255,0.13); border-radius: 5px;
+    padding: 6px 10px; font-family: inherit; font-size: 13px;
+    outline: none; min-width: 170px; transition: border-color 0.14s;
+  }
+  select:focus, input[type="text"]:focus { border-color: var(--pink); }
+  select option { background: #17141c; color: #fff; }
+
+  .path-box { display: flex; gap: 8px; width: 100%; margin-top: 6px; }
+  .path-box input { flex: 1; min-width: 0; font-family: Consolas, monospace; font-size: 12.5px; }
+
+  /* SWITCH */
+  .switch { position: relative; width: 42px; height: 23px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; border-radius: 23px; cursor: pointer;
+    background: var(--surface-3); border: 1px solid rgba(255,255,255,0.14);
+    transition: all 0.16s ease;
+  }
+  .slider::before {
+    content: ''; position: absolute; width: 17px; height: 17px; left: 2px; top: 2px;
+    border-radius: 50%; background: #c5bccd; transition: all 0.16s ease;
+  }
+  .switch input:checked + .slider {
+    background: var(--pink); border-color: var(--pink);
+    box-shadow: 0 0 12px var(--pink-glow);
+  }
+  .switch input:checked + .slider::before { transform: translateX(19px); background: #fff; }
+
+  /* BUTTONS */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 7px 14px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.14);
+    background: var(--surface-2); color: var(--fg); cursor: pointer;
+    font-family: 'LegionHead', sans-serif; font-size: 13.5px; font-weight: 600;
+    letter-spacing: 0.7px; text-transform: uppercase; transition: all 0.14s;
+  }
+  .btn:hover { background: var(--surface-3); border-color: rgba(255,20,147,0.45); color: #fff; }
+  .btn.accent { background: var(--pink-soft); border-color: rgba(255,20,147,0.55); color: #ff80c5; }
+  .btn.accent:hover { background: var(--pink); color: #fff; }
+  .btn.cyan { background: var(--cyan-soft); border-color: rgba(46,230,197,0.45); color: var(--cyan); }
+  .btn.cyan:hover { background: var(--cyan); color: #091311; }
+
+  /* READINESS PILLS */
+  .pill-list { display: flex; flex-direction: column; gap: 8px; }
+  .pill {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 12px; border-radius: 5px;
+    background: var(--surface-2); border: 1px solid var(--border);
+  }
+  .pill-left { display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .dot.ok { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+  .dot.err { background: var(--err); box-shadow: 0 0 8px var(--err); }
+  .pill-meta { font-family: Consolas, monospace; font-size: 11.5px; color: var(--muted); }
+
+  /* THEME SWATCHES */
+  .theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .theme-card {
+    padding: 12px; border-radius: 6px; cursor: pointer;
+    border: 1.5px solid var(--border); background: var(--surface-2);
+    transition: all 0.15s;
+  }
+  .theme-card.active { border-color: var(--pink); box-shadow: 0 0 14px var(--pink-glow); }
+  .theme-swatches { display: flex; gap: 6px; margin-top: 8px; }
+  .swatch { width: 22px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.2); }
+
+  /* METRICS & LOGS */
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  .stat-box {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 12px 14px;
+  }
+  .stat-num {
+    font-family: 'LegionHead', sans-serif; font-size: 26px; font-weight: 700;
+    color: #fff; line-height: 1.05; font-variant-numeric: tabular-nums;
+  }
+  .stat-num.pink { color: var(--pink); }
+  .stat-num.cyan { color: var(--cyan); }
+  .stat-lbl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; margin-top: 4px; }
+
+  .log-box {
+    background: #08070a; border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px; height: 250px; overflow: auto; user-select: text;
+    font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.5;
+    color: #c8bfd0; white-space: pre;
+  }
+
+  /* PRESET BAR */
+  .preset-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  /* BOTTOM ACTION BAR */
+  .actionbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px;
+    background: rgba(14, 12, 17, 0.96);
+    border-top: 1px solid var(--border);
+  }
+  .action-meta { display: flex; flex-direction: column; gap: 2px; }
+  .action-status {
+    font-family: 'LegionHead', sans-serif; font-size: 14px; letter-spacing: 0.8px;
+    text-transform: uppercase; color: var(--fg);
+  }
+  .action-sub { font-size: 12px; color: var(--muted); }
+
+  .action-btns { display: flex; align-items: center; gap: 10px; }
+  .play-btn {
+    min-width: 210px; height: 46px; padding: 0 28px;
+    border: none; border-radius: 6px; cursor: pointer;
+    background: linear-gradient(135deg, #ff1493 0%, #c80e72 100%);
+    color: #fff; font-family: 'LegionDisplay', 'LegionHead', sans-serif;
+    font-size: 20px; letter-spacing: 2px; text-transform: uppercase;
+    box-shadow: 0 0 22px var(--pink-glow);
+    transition: all 0.15s ease;
+  }
+  .play-btn:hover { transform: translateY(-1px); box-shadow: 0 0 30px rgba(255,20,147,0.55); }
+  .play-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+  .play-btn.running {
+    background: linear-gradient(135deg, #e03152 0%, #991b34 100%);
+    box-shadow: 0 0 22px rgba(255, 71, 105, 0.45);
+  }
+
+  /* TOAST */
+  .toast {
+    position: fixed; right: 22px; bottom: 86px; z-index: 50;
+    padding: 10px 16px; border-radius: 6px;
+    background: #1b1721; border: 1px solid var(--pink);
+    color: #fff; font-size: 13px; box-shadow: 0 8px 28px rgba(0,0,0,0.6);
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: all 0.2s ease;
+  }
+  .toast.show { opacity: 1; transform: none; }
+  .toast.ok { border-color: var(--cyan); }
+  .toast.warn { border-color: var(--warn); }
+  .toast.err { border-color: var(--err); }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- TOP NAVIGATION -->
+  <header class="topbar">
+    <div class="brand">
+      <img src="/assets/logo.png" alt="Legion" />
+      <div>
+        <div class="brand-title">LEGION</div>
+        <div class="brand-sub" id="topVersion">v0.5.0 · BASE VODKA v0.9.0</div>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-btn active" data-tab="play" data-i18n="nav_play">Play</button>
+      <button class="nav-btn" data-tab="graphics" data-i18n="nav_graphics">Graphics</button>
+      <button class="nav-btn" data-tab="tuning" data-i18n="nav_tuning">Legion Tuning</button>
+      <button class="nav-btn" data-tab="logs" data-i18n="nav_logs">Logs & Tools</button>
+    </nav>
+
+    <div class="lang-switch">
+      <button class="lang-btn active" id="langEn">EN</button>
+      <button class="lang-btn" id="langPt">PT-BR</button>
+    </div>
+  </header>
+
+  <!-- MAIN SCROLL AREA -->
+  <main class="main">
+    <!-- TAB 1: PLAY -->
+    <section class="tab active" id="tab-play">
+      <div class="hero">
+        <div>
+          <h1>LEGION v0.5.0</h1>
+          <p data-i18n="hero_desc">Custom Windows x64 runtime forked from VODKA v0.9.0 — engineered for low CPU frame-prep latency, smooth XeSS FG pacing, anti-hitch stability, and high-speed streaming.</p>
+          <div class="hero-badges">
+            <span class="badge pink">GPL-3.0-or-later</span>
+            <span class="badge cyan">BASE: VODKA v0.9.0</span>
+            <span class="badge" id="hwBadge">Detecting hardware...</span>
+          </div>
+        </div>
+        <img class="hero-logo" src="/assets/logo.png" alt="Legion HD" />
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="game_dir_title">Game Directory</span>
+            <span class="card-tag" id="gameDirTag">REQUIRED</span>
+          </div>
+          <div class="row-desc" data-i18n="game_dir_desc">Select the folder containing game_scarlett_master.exe (kept 100% read-only; caches and saves stay isolated inside Legion).</div>
+          <div class="path-box">
+            <input type="text" id="gameDirInput" placeholder="D:\Games\GTA6" />
+            <button class="btn accent" id="btnPickDir" data-i18n="browse">Browse</button>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
+            <div class="row-info">
+              <div class="row-label" data-i18n="console_lbl">Console Profile</div>
+              <div class="row-desc" data-i18n="console_desc">Series S is recommended for 6–12 GB VRAM GPUs; Series X for 16 GB+.</div>
+            </div>
+            <select id="cfg_console">
+              <option value="series-s">Xbox Series S (6–12 GB)</option>
+              <option value="series-x">Xbox Series X (16 GB+)</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="skip_intro_lbl">Skip Intro (-skipToIIS)</div>
+              <div class="row-desc" data-i18n="skip_intro_desc">Boot straight to the menu/world without intro videos.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_skip_intro" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="readiness_title">System Readiness</span>
+            <span class="card-tag" id="shadersTag">0 SHADERS</span>
+          </div>
+          <div class="pill-list" id="readinessList"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+            <button class="btn cyan" id="btnRuntimes" data-i18n="btn_runtimes">Install / Update Runtimes</button>
+            <button class="btn accent" id="btnNvProfile" data-i18n="btn_nvprofile">NVIDIA Shader Heap (Admin)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: GRAPHICS -->
+    <section class="tab" id="tab-graphics">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="display_title">Display & Output</span>
+            <span class="card-tag">ENV + SETTINGS.INI</span>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="res_lbl">Output Resolution</div>
+              <div class="row-desc" data-i18n="res_desc">Applied via LARP_RESOLUTION before title startup.</div>
+            </div>
+            <select id="cfg_resolution">
+              <option value="auto">Auto (Desktop)</option>
+              <option value="1280x720">1280 × 720 (720p)</option>
+              <option value="1600x900">1600 × 900 (900p)</option>
+              <option value="1920x1080">1920 × 1080 (1080p)</option>
+              <option value="2560x1080">2560 × 1080 (Ultrawide)</option>
+              <option value="2560x1440">2560 × 1440 (1440p)</option>
+              <option value="3440x1440">3440 × 1440 (Ultrawide)</option>
+              <option value="3840x2160">3840 × 2160 (4K UHD)</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="dmode_lbl">Display Mode</div>
+              <div class="row-desc" data-i18n="dmode_desc">Borderless fullscreen allows instant Alt+Tab.</div>
+            </div>
+            <select id="cfg_display_mode">
+              <option value="borderless">Borderless</option>
+              <option value="windowed">Windowed</option>
+              <option value="fullscreen">Fullscreen</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="glang_lbl">Game Language</div>
+              <div class="row-desc" data-i18n="glang_desc">In-game subtitles and menus (LARP_GAME_LANGUAGE).</div>
+            </div>
+            <select id="cfg_game_language">
+              <option value="en-US">English (en-US)</option>
+              <option value="pt-BR">Português (pt-BR)</option>
+              <option value="es-ES">Español (es-ES)</option>
+              <option value="es-MX">Español LatAm (es-MX)</option>
+              <option value="fr-FR">Français (fr-FR)</option>
+              <option value="de-DE">Deutsch (de-DE)</option>
+              <option value="it-IT">Italiano (it-IT)</option>
+              <option value="pl-PL">Polski (pl-PL)</option>
+              <option value="ru-RU">Русский (ru-RU)</option>
+              <option value="ja-JP">日本語 (ja-JP)</option>
+              <option value="ko-KR">한국어 (ko-KR)</option>
+              <option value="zh-CN">简体中文 (zh-CN)</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="rt_lbl">Hardware Ray Tracing</div>
+              <div class="row-desc" data-i18n="rt_desc">Requires DXR-capable GPU (RTX / RX 6000+).</div>
+            </div>
+            <select id="cfg_ray_tracing">
+              <option value="hardware">On (Hardware RT)</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="tex_lbl">Texture Detail</div>
+              <div class="row-desc" data-i18n="tex_desc">Full recommended on 10–12 GB+ GPUs.</div>
+            </div>
+            <select id="cfg_texture_detail">
+              <option value="default">Default (Full)</option>
+              <option value="1 level down">1 Level Down (8 GB)</option>
+              <option value="2 levels down">2 Levels Down (6 GB)</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="mblur_lbl">Motion Blur</div>
+            </div>
+            <select id="cfg_motion_blur">
+              <option value="off">Off</option>
+              <option value="default">Default (On)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="upscale_title">Upscaling & Frame Generation</span>
+            <span class="card-tag">LIVE IN F10 TOO</span>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="up_lbl">Upscaler</div>
+            </div>
+            <select id="cfg_upscaler">
+              <option value="dlss">NVIDIA DLSS</option>
+              <option value="fsr">AMD FSR 3</option>
+              <option value="xess">Intel XeSS</option>
+              <option value="taau">Native TAAU</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="upm_lbl">Upscaling Mode</div>
+            </div>
+            <select id="cfg_upscaler_mode">
+              <option value="performance">Performance (50%)</option>
+              <option value="balanced">Balanced (58%)</option>
+              <option value="quality">Quality (67%)</option>
+              <option value="ultra quality">Ultra Quality (77%)</option>
+              <option value="native">Native / DLAA (100%)</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="dlssp_lbl">DLSS Model Preset</div>
+              <div class="row-desc" data-i18n="dlssp_desc">Auto uses K on RTX 20/30 and M/L on RTX 40/50.</div>
+            </div>
+            <select id="cfg_dlss_preset">
+              <option value="auto">Auto (Recommended)</option>
+              <option value="K">Preset K (Fast RTX 20/30)</option>
+              <option value="M">Preset M (Transformer)</option>
+              <option value="L">Preset L</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="sharp_lbl">Upscaler Sharpening</div>
+            </div>
+            <select id="cfg_upscaler_sharpening">
+              <option value="off">Off</option>
+              <option value="0.1">0.1</option>
+              <option value="0.2">0.2 (Subtle)</option>
+              <option value="0.3">0.3</option>
+              <option value="0.5">0.5</option>
+              <option value="0.7">0.7</option>
+              <option value="1">1.0</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="fg_lbl">Frame Generation</div>
+              <div class="row-desc" data-i18n="fg_desc">XeSS 3.0.2 FG 2× works cleanly on NVIDIA, AMD & Intel GPUs.</div>
+            </div>
+            <select id="cfg_frame_generation">
+              <option value="off">Off</option>
+              <option value="2x">2× (Recommended)</option>
+              <option value="3x">3×</option>
+              <option value="4x">4×</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="fgg_lbl">Frame Generator Backend</div>
+            </div>
+            <select id="cfg_frame_generator">
+              <option value="xess">Intel XeSS FG (Recommended)</option>
+              <option value="dlss">NVIDIA DLSS-G (Streamline)</option>
+              <option value="fsr">AMD FSR 3 FG</option>
+              <option value="default">Default</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label" data-i18n="reflex_lbl">NVIDIA Reflex</div>
+            </div>
+            <select id="cfg_reflex">
+              <option value="boost">On + Boost</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LEGION TUNING -->
+    <section class="tab" id="tab-tuning">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title" data-i18n="presets_title">Quick A/B Profiles</span>
+          <span class="card-tag">100% REVERSIBLE</span>
+        </div>
+        <div class="preset-bar">
+          <button class="btn accent" id="btnPresetLegion" data-i18n="preset_legion">Legion Recommended (All 12 On)</button>
+          <button class="btn" id="btnPresetVodka" data-i18n="preset_vodka">Pure VODKA v0.9.0 A/B (All Legion Flags Off)</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="v05_title">v0.5.0 — XeSS FG, Shadows & Memory</span>
+            <span class="card-tag">NEW IN v0.5.0</span>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="xell_lbl">Bypass Blocking XeLL Sleep</span><span class="flag-code">LEGION_XELL_SLEEP=off</span></div>
+              <div class="row-desc" data-i18n="xell_desc">Skips blocking xellSleep while keeping low-latency + 6 markers; cuts XeSS FG present_ms spikes.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_xell_sleep_off" /><span class="slider"></span></label>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="hyst_lbl">XeSS FG 2-Frame Resume Hysteresis</span><span class="flag-code">LEGION_XEFG_HYSTERESIS</span></div>
+              <div class="row-desc" data-i18n="hyst_desc">Waits 2 consecutive valid frames before re-arming XeSS FG after menus/pauses.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_xefg_hysteresis" /><span class="slider"></span></label>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="d16_lbl">D16_S8 Night Headlight Shadow Fix</span><span class="flag-code">LEGION_D16_BIAS</span></div>
+              <div class="row-desc" data-i18n="d16_desc">256× depth-bias scaling eliminates concentric headlight shadow rings at night.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_d16_bias" /><span class="slider"></span></label>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="lp_lbl">2 MiB OS Large Pages (mimalloc)</span><span class="flag-code">LARGE_OS_PAGES</span></div>
+              <div class="row-desc" data-i18n="lp_desc">Reduces CPU TLB misses (best on 32 GB+ RAM; falls back to 4 KiB safely if ungranted).</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_large_pages" /><span class="slider"></span></label>
+          </div>
+          <div style="margin-top:8px;">
+            <button class="btn" id="btnLargePages" data-i18n="btn_lp">Grant 2 MiB Large Pages Privilege (Admin)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="v04_title">v0.4.0 — CPU Latency & Anti-Hitch</span>
+            <span class="card-tag">WAVE-5 CLEAN</span>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="asave_lbl">Async XGameSave FIFO Worker</span><span class="flag-code">LEGION_ASYNC_SAVES</span></div>
+              <div class="row-desc" data-i18n="asave_desc">Moves quota/read/delete off the title thread; eliminates 600–750 ms autosave hitches.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_async_saves" /><span class="slider"></span></label>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="hires_lbl">Hi-Res 1–2 ms Waitable Timer</span><span class="flag-code">LEGION_HIRES_SLEEP</span></div>
+              <div class="row-desc" data-i18n="hires_desc">Reduces short poll oversleep on Windows while automatically skipping audio threads.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_hires_sleep" /><span class="slider"></span></label>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="heap_lbl">Background VRAM Heap Pre-Alloc</span><span class="flag-code">LEGION_CARD_HEAP_AHEAD</span></div>
+              <div class="row-desc" data-i18n="heap_desc">Pre-allocates 1 spare 128 MiB Kind::Card heap off the render thread under VRAM target.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_card_heap_ahead" /><span class="slider"></span></label>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="empty_lbl">Empty Command-List Fast Path</span><span class="flag-code">LEGION_EMPTY_LIST_FAST</span></div>
+              <div class="row-desc" data-i18n="empty_desc">Fast-skips empty command lists inside Host::submit.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_empty_list_fast" /><span class="slider"></span></label>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="bd_lbl">5s Per-Frame Telemetry Breakdown</span><span class="flag-code">LEGION_FRAME_BREAKDOWN</span></div>
+              <div class="row-desc" data-i18n="bd_desc">Appends present/prep/thin_wait/empty_fast averages to logs/play.log.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_legion_frame_breakdown" /><span class="slider"></span></label>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="v03_title">v0.3.0 — 16 GB RAM & Street Streaming</span>
+            <span class="card-tag">RESILIENCE</span>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="lowram_lbl">Low-RAM Alarm Threshold</span><span class="flag-code">LEGION_LOW_RAM_MB</span></div>
+              <div class="row-desc" data-i18n="lowram_desc">1024 MiB prevents false low-RAM alarms on 16 GB PCs (upstream is 2048).</div>
+            </div>
+            <select id="cfg_legion_low_ram_mb">
+              <option value="1024">1024 MiB (16 GB PCs)</option>
+              <option value="1536">1536 MiB</option>
+              <option value="off">Upstream Default (2048 MiB)</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="demote_lbl">High-Speed Street Sharpness</span><span class="flag-code">LEGION_TEX_SPEED_DEMOTE</span></div>
+              <div class="row-desc" data-i18n="demote_desc">Stops roads from blurring at high speed while VRAM/RAM have headroom.</div>
+            </div>
+            <select id="cfg_legion_tex_speed_demote">
+              <option value="off">Sharp Roads (Bypass On)</option>
+              <option value="on">Upstream Default</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="prio_lbl">Windows Process Priority</span><span class="flag-code">LEGION_PRIORITY</span></div>
+            </div>
+            <select id="cfg_legion_priority">
+              <option value="above_normal">Above Normal (Recommended)</option>
+              <option value="normal">Normal (Default)</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="pace_lbl">VODKA v0.9.0 Smooth Frame Pacing</span><span class="flag-code">LARP_FRAME_PACING</span></div>
+              <div class="row-desc" data-i18n="pace_desc">Evens out alternating CPU-bound frames; automatically yields to Frame Gen.</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="cfg_frame_pacing" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="hud_title">In-Game HUD Identity (F9 / F10)</span>
+            <span class="card-tag">BARLOW CONDENSED</span>
+          </div>
+          <div class="theme-grid">
+            <div class="theme-card active" data-theme="legion">
+              <div class="row-label">Legion OLED</div>
+              <div class="row-desc">Deep graphite + neon #ff1493 + cyan-mint</div>
+              <div class="theme-swatches">
+                <span class="swatch" style="background:#0b0a0c;"></span>
+                <span class="swatch" style="background:#ff1493;"></span>
+                <span class="swatch" style="background:#2ee6c5;"></span>
+              </div>
+            </div>
+            <div class="theme-card" data-theme="legion-wine">
+              <div class="row-label">Legion Wine</div>
+              <div class="row-desc">Logo crimson-wine + white + neon #ff1493</div>
+              <div class="theme-swatches">
+                <span class="swatch" style="background:#10050b;"></span>
+                <span class="swatch" style="background:#ffffff;"></span>
+                <span class="swatch" style="background:#ff1493;"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
+            <div class="row-info">
+              <div class="row-label"><span data-i18n="mips_lbl">Kept Texture Mips Cache</span><span class="flag-code">LARP_KEPT_MIPS_MB</span></div>
+              <div class="row-desc" data-i18n="mips_desc">Keeps recently streamed road/building mips hot in VRAM.</div>
+            </div>
+            <select id="cfg_kept_mips_mb">
+              <option value="1024">1024 MiB (12 GB+)</option>
+              <option value="512">512 MiB (8 GB)</option>
+              <option value="2048">2048 MiB (16 GB+)</option>
+              <option value="auto">Auto</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: LOGS & TOOLS -->
+    <section class="tab" id="tab-logs">
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title" data-i18n="tel_title">Last Session Telemetry (logs/play.log)</span>
+          <div style="display:flex; gap:8px;">
+            <button class="btn cyan" id="btnRefreshLogs" data-i18n="refresh">Refresh</button>
+            <button class="btn" id="btnOpenLogs" data-i18n="open_logs">Logs Folder</button>
+            <button class="btn" id="btnOpenLegion" data-i18n="open_legion">Legion Folder</button>
+            <button class="btn" id="btnOpenGame" data-i18n="open_game">Game Folder</button>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="stat-num pink" id="stFps">--</div>
+            <div class="stat-lbl" data-i18n="st_fps">Base FPS (Med / Max)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num cyan" id="stXefg">--</div>
+            <div class="stat-lbl" data-i18n="st_xefg">XeSS FG Shown (Med)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="stPrep">--</div>
+            <div class="stat-lbl" data-i18n="st_prep">CPU PrepMs (Med)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="stVram">--</div>
+            <div class="stat-lbl" data-i18n="st_vram">Peak VRAM / Errors</div>
+          </div>
+        </div>
+
+        <div class="log-box" id="logTail">No logs/play.log found yet. Launch Legion to record telemetry.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title" data-i18n="credits_title">Open-Source Credits & Tools</span>
+          <button class="btn" id="btnResetDefaults" data-i18n="reset_btn">Reset Defaults</button>
+        </div>
+        <div class="row-desc" style="color:#c8bfd0; line-height:1.6;">
+          <strong>Legion v0.5.0</strong> &amp; <strong>LegionLauncher</strong> — Licensed under <strong>GPL-3.0-or-later</strong> by <strong>FelpX</strong> (<code>github.com/legiongrs/Legion</code>).<br/>
+          Upstream credits: <strong>VODKA v0.9.0</strong> (skuza-oss), <strong>LarpCity</strong>, <strong>larp-more-better (LMB) &amp; Beer</strong> (D16_S8 shadows &amp; Large Pages), <strong>TEQUILA &amp; Hyperport</strong> (XeSS FG smoothing), <strong>VIctory Bogdy</strong>, <strong>MiniXS / DarlingLucia</strong>, <strong>PengVIn</strong>, and <strong>Barlow Font (SIL OFL 1.1)</strong>. Contains zero copyrighted game files.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PINNED BOTTOM ACTION BAR -->
+  <footer class="actionbar">
+    <div class="action-meta">
+      <div class="action-status" id="actionStatus">READY TO LAUNCH</div>
+      <div class="action-sub" id="actionSub">1920x1080 · DLSS Quality · XeSS FG 2x · Series S</div>
+    </div>
+    <div class="action-btns">
+      <button class="btn" id="btnSave" data-i18n="save_btn">Save Settings</button>
+      <button class="play-btn" id="btnPlay">PLAY LEGION</button>
+    </div>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const I18N = {
+  en: {
+    nav_play: 'Play', nav_graphics: 'Graphics', nav_tuning: 'Legion Tuning', nav_logs: 'Logs & Tools',
+    hero_desc: 'Custom Windows x64 runtime forked from VODKA v0.9.0 — engineered for low CPU frame-prep latency, smooth XeSS FG pacing, anti-hitch stability, and high-speed streaming.',
+    game_dir_title: 'Game Directory', game_dir_desc: 'Select the folder containing game_scarlett_master.exe (kept 100% read-only; caches and saves stay isolated inside Legion).',
+    browse: 'Browse', console_lbl: 'Console Profile', console_desc: 'Series S is recommended for 6–12 GB VRAM GPUs; Series X for 16 GB+.',
+    skip_intro_lbl: 'Skip Intro (-skipToIIS)', skip_intro_desc: 'Boot straight to the menu/world without intro videos.',
+    readiness_title: 'System Readiness', btn_runtimes: 'Install / Update Runtimes', btn_nvprofile: 'NVIDIA Shader Heap (Admin)',
+    display_title: 'Display & Output', res_lbl: 'Output Resolution', res_desc: 'Applied via LARP_RESOLUTION before title startup.',
+    dmode_lbl: 'Display Mode', dmode_desc: 'Borderless fullscreen allows instant Alt+Tab.',
+    glang_lbl: 'Game Language', glang_desc: 'In-game subtitles and menus (LARP_GAME_LANGUAGE).',
+    rt_lbl: 'Hardware Ray Tracing', rt_desc: 'Requires DXR-capable GPU (RTX / RX 6000+).',
+    tex_lbl: 'Texture Detail', tex_desc: 'Full recommended on 10–12 GB+ GPUs.', mblur_lbl: 'Motion Blur',
+    upscale_title: 'Upscaling & Frame Generation', up_lbl: 'Upscaler', upm_lbl: 'Upscaling Mode',
+    dlssp_lbl: 'DLSS Model Preset', dlssp_desc: 'Auto uses K on RTX 20/30 and M/L on RTX 40/50.',
+    sharp_lbl: 'Upscaler Sharpening', fg_lbl: 'Frame Generation', fg_desc: 'XeSS 3.0.2 FG 2× works cleanly on NVIDIA, AMD & Intel GPUs.',
+    fgg_lbl: 'Frame Generator Backend', reflex_lbl: 'NVIDIA Reflex',
+    presets_title: 'Quick A/B Profiles', preset_legion: 'Legion Recommended (All 12 On)', preset_vodka: 'Pure VODKA v0.9.0 A/B (All Legion Flags Off)',
+    v05_title: 'v0.5.0 — XeSS FG, Shadows & Memory',
+    xell_lbl: 'Bypass Blocking XeLL Sleep', xell_desc: 'Skips blocking xellSleep while keeping low-latency + 6 markers; cuts XeSS FG present_ms spikes.',
+    hyst_lbl: 'XeSS FG 2-Frame Resume Hysteresis', hyst_desc: 'Waits 2 consecutive valid frames before re-arming XeSS FG after menus/pauses.',
+    d16_lbl: 'D16_S8 Night Headlight Shadow Fix', d16_desc: '256× depth-bias scaling eliminates concentric headlight shadow rings at night.',
+    lp_lbl: '2 MiB OS Large Pages (mimalloc)', lp_desc: 'Reduces CPU TLB misses (best on 32 GB+ RAM; falls back to 4 KiB safely if ungranted).',
+    btn_lp: 'Grant 2 MiB Large Pages Privilege (Admin)',
+    v04_title: 'v0.4.0 — CPU Latency & Anti-Hitch',
+    asave_lbl: 'Async XGameSave FIFO Worker', asave_desc: 'Moves quota/read/delete off the title thread; eliminates 600–750 ms autosave hitches.',
+    hires_lbl: 'Hi-Res 1–2 ms Waitable Timer', hires_desc: 'Reduces short poll oversleep on Windows while automatically skipping audio threads.',
+    heap_lbl: 'Background VRAM Heap Pre-Alloc', heap_desc: 'Pre-allocates 1 spare 128 MiB Kind::Card heap off the render thread under VRAM target.',
+    empty_lbl: 'Empty Command-List Fast Path', empty_desc: 'Fast-skips empty command lists inside Host::submit.',
+    bd_lbl: '5s Per-Frame Telemetry Breakdown', bd_desc: 'Appends present/prep/thin_wait/empty_fast averages to logs/play.log.',
+    v03_title: 'v0.3.0 — 16 GB RAM & Street Streaming',
+    lowram_lbl: 'Low-RAM Alarm Threshold', lowram_desc: '1024 MiB prevents false low-RAM alarms on 16 GB PCs (upstream is 2048).',
+    demote_lbl: 'High-Speed Street Sharpness', demote_desc: 'Stops roads from blurring at high speed while VRAM/RAM have headroom.',
+    prio_lbl: 'Windows Process Priority', pace_lbl: 'VODKA v0.9.0 Smooth Frame Pacing', pace_desc: 'Evens out alternating CPU-bound frames; automatically yields to Frame Gen.',
+    hud_title: 'In-Game HUD Identity (F9 / F10)', mips_lbl: 'Kept Texture Mips Cache', mips_desc: 'Keeps recently streamed road/building mips hot in VRAM.',
+    tel_title: 'Last Session Telemetry (logs/play.log)', refresh: 'Refresh', open_logs: 'Logs Folder', open_legion: 'Legion Folder', open_game: 'Game Folder',
+    st_fps: 'Base FPS (Med / Max)', st_xefg: 'XeSS FG Shown (Med)', st_prep: 'CPU PrepMs (Med)', st_vram: 'Peak VRAM / Errors',
+    credits_title: 'Open-Source Credits & Tools', reset_btn: 'Reset Defaults', save_btn: 'Save Settings',
+    play: 'PLAY LEGION', stop: 'STOP LEGION', ready: 'READY TO LAUNCH', missing_dir: 'SELECT GAME FOLDER FIRST',
+    missing_exe: 'LEGION.EXE MISSING', running: 'LEGION IS RUNNING...'
+  },
+  pt: {
+    nav_play: 'Jogar', nav_graphics: 'Gráficos', nav_tuning: 'Ajustes Legion', nav_logs: 'Logs & Ferramentas',
+    hero_desc: 'Runtime Windows x64 personalizado em cima do VODKA v0.9.0 — focado em menor latência de CPU (PrepMs), fluidez no XeSS FG, estabilidade anti-travadas e streaming em alta velocidade.',
+    game_dir_title: 'Pasta do Jogo', game_dir_desc: 'Selecione a pasta que contém game_scarlett_master.exe (100% somente leitura; caches e saves ficam isolados no Legion).',
+    browse: 'Escolher', console_lbl: 'Perfil do Console', console_desc: 'Series S recomendado para GPUs de 6–12 GB VRAM; Series X para 16 GB+.',
+    skip_intro_lbl: 'Pular Intro (-skipToIIS)', skip_intro_desc: 'Abre direto para o menu/mundo sem vídeos iniciais.',
+    readiness_title: 'Status do Sistema', btn_runtimes: 'Baixar / Atualizar Runtimes', btn_nvprofile: 'NVIDIA Shader Heap (Admin)',
+    display_title: 'Tela & Saída', res_lbl: 'Resolução de Saída', res_desc: 'Aplicada via LARP_RESOLUTION antes de abrir o jogo.',
+    dmode_lbl: 'Modo de Tela', dmode_desc: 'Tela cheia sem bordas permite Alt+Tab instantâneo.',
+    glang_lbl: 'Idioma do Jogo', glang_desc: 'Legendas e menus dentro do jogo (LARP_GAME_LANGUAGE).',
+    rt_lbl: 'Ray Tracing em Hardware', rt_desc: 'Requer GPU com DXR (RTX / RX 6000+).',
+    tex_lbl: 'Detalhe das Texturas', tex_desc: 'Padrão (Full) recomendado em GPUs de 10–12 GB+.', mblur_lbl: 'Desfoque de Movimento',
+    upscale_title: 'Upscaling & Frame Generation', up_lbl: 'Upscaler', upm_lbl: 'Modo de Upscaling',
+    dlssp_lbl: 'Modelo DLSS (Preset)', dlssp_desc: 'Auto usa Preset K em RTX 20/30 e M/L em RTX 40/50.',
+    sharp_lbl: 'Nitidez do Upscaler', fg_lbl: 'Geração de Quadros (FG)', fg_desc: 'Intel XeSS 3.0.2 FG 2× funciona liso em NVIDIA, AMD e Intel.',
+    fgg_lbl: 'Motor de Frame Generation', reflex_lbl: 'NVIDIA Reflex',
+    presets_title: 'Perfis Rápidos A/B', preset_legion: 'Recomendado Legion (Todas as 12 ON)', preset_vodka: 'VODKA v0.9.0 Puro A/B (Flags Legion OFF)',
+    v05_title: 'v0.5.0 — XeSS FG, Sombras & Memória',
+    xell_lbl: 'Pular xellSleep Bloqueante', xell_desc: 'Mantém baixa latência + 6 marcadores e elimina picos de present_ms no XeSS FG.',
+    hyst_lbl: 'Histerese de 2 Frames no XeSS FG', hyst_desc: 'Aguarda 2 frames válidos consecutivos antes de religar o XeSS FG após menus.',
+    d16_lbl: 'Fix de Sombras de Farol D16_S8', d16_desc: 'Escala DepthBias 256× eliminando anéis concêntricos de sombra nos faróis à noite.',
+    lp_lbl: 'Páginas Grandes 2 MiB (mimalloc)', lp_desc: 'Reduz TLB misses na CPU (melhor em 32 GB+ RAM; cai para 4 KiB com segurança se inativo).',
+    btn_lp: 'Conceder Privilégio 2 MiB Large Pages (Admin)',
+    v04_title: 'v0.4.0 — Latência de CPU & Anti-Travadas',
+    asave_lbl: 'XGameSave Assíncrono (FIFO)', asave_desc: 'Move quota/leitura/delete para o worker de fundo; acaba com travadas de 600–750 ms nos autosaves.',
+    hires_lbl: 'Timer de Alta Resolução (1–2 ms)', hires_desc: 'Reduz atraso de Sleep curto no Windows pulando threads de áudio automaticamente.',
+    heap_lbl: 'Pré-Alocação de Heap VRAM em Fundo', heap_desc: 'Pré-aloca 1 heap Kind::Card de 128 MiB fora da thread de render com VRAM folgada.',
+    empty_lbl: 'Atalho Rápido p/ Listas Vazias', empty_desc: 'Pula command lists vazias direto em Host::submit.',
+    bd_lbl: 'Telemetria por Frame a cada 5s', bd_desc: 'Grava médias de present/prep/thin_wait/empty_fast no logs/play.log.',
+    v03_title: 'v0.3.0 — 16 GB RAM & Streaming de Ruas',
+    lowram_lbl: 'Limiar de Alerta de RAM Baixa', lowram_desc: '1024 MiB evita falsos alertas em PCs de 16 GB (padrão upstream é 2048).',
+    demote_lbl: 'Nitidez das Ruas em Alta Velocidade', demote_desc: 'Impede o jogo de borrar o asfalto correndo rápido enquanto houver folga de memória.',
+    prio_lbl: 'Prioridade do Processo Windows', pace_lbl: 'Smooth Frame Pacing (VODKA v0.9.0)', pace_desc: 'Suaviza frames alternados na CPU e cede automaticamente ao Frame Gen.',
+    hud_title: 'Identidade do HUD In-Game (F9 / F10)', mips_lbl: 'Cache de Mips Mantidos', mips_desc: 'Mantém texturas recentes de ruas/prédios aquecidas na VRAM.',
+    tel_title: 'Telemetria da Última Sessão (logs/play.log)', refresh: 'Atualizar', open_logs: 'Pasta Logs', open_legion: 'Pasta Legion', open_game: 'Pasta do Jogo',
+    st_fps: 'FPS Base (Med / Máx)', st_xefg: 'XeSS FG na Tela (Med)', st_prep: 'CPU PrepMs (Med)', st_vram: 'VRAM Pico / Erros',
+    credits_title: 'Créditos Open-Source & Ferramentas', reset_btn: 'Restaurar Padrões', save_btn: 'Salvar Config',
+    play: 'JOGAR LEGION', stop: 'PARAR LEGION', ready: 'PRONTO PARA INICIAR', missing_dir: 'ESCOLHA A PASTA DO JOGO',
+    missing_exe: 'LEGION.EXE NÃO ENCONTRADO', running: 'LEGION EM EXECUÇÃO...'
+  }
+};
+
+let currentState = null;
+let currentLang = 'en';
+
+function send(obj) {
+  if (window.ipc) window.ipc.postMessage(JSON.stringify(obj));
+}
+
+function showToast(kind, message) {
+  const el = document.getElementById('toast');
+  el.className = 'toast show ' + (kind || '');
+  el.textContent = message;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+function applyLang(lang) {
+  currentLang = lang === 'pt' ? 'pt' : 'en';
+  document.getElementById('langEn').classList.toggle('active', currentLang === 'en');
+  document.getElementById('langPt').classList.toggle('active', currentLang === 'pt');
+  const dict = I18N[currentLang];
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const k = el.getAttribute('data-i18n');
+    if (dict[k]) el.textContent = dict[k];
+  });
+  updateActionBar();
+}
+
+function readFormConfig() {
+  const val = id => document.getElementById(id).value;
+  const chk = id => document.getElementById(id).checked;
+  const activeTheme = document.querySelector('.theme-card.active')?.dataset.theme || 'legion';
+  return {
+    ui_lang: currentLang,
+    game_dir: document.getElementById('gameDirInput').value.trim(),
+    console: val('cfg_console'),
+    skip_intro: chk('cfg_skip_intro'),
+    resolution: val('cfg_resolution'),
+    display_mode: val('cfg_display_mode'),
+    game_language: val('cfg_game_language'),
+    upscaler: val('cfg_upscaler'),
+    upscaler_mode: val('cfg_upscaler_mode'),
+    dlss_preset: val('cfg_dlss_preset'),
+    upscaler_sharpening: val('cfg_upscaler_sharpening'),
+    frame_generation: val('cfg_frame_generation'),
+    frame_generator: val('cfg_frame_generator'),
+    ray_tracing: val('cfg_ray_tracing'),
+    reflex: val('cfg_reflex'),
+    texture_detail: val('cfg_texture_detail'),
+    motion_blur: val('cfg_motion_blur'),
+    first_person: currentState?.config?.first_person || 'off',
+    overlay_theme: activeTheme,
+    legion_low_ram_mb: val('cfg_legion_low_ram_mb'),
+    legion_tex_speed_demote: val('cfg_legion_tex_speed_demote'),
+    legion_priority: val('cfg_legion_priority'),
+    legion_async_saves: chk('cfg_legion_async_saves'),
+    legion_hires_sleep: chk('cfg_legion_hires_sleep'),
+    legion_card_heap_ahead: chk('cfg_legion_card_heap_ahead'),
+    legion_empty_list_fast: chk('cfg_legion_empty_list_fast'),
+    legion_frame_breakdown: chk('cfg_legion_frame_breakdown'),
+    legion_xell_sleep_off: chk('cfg_legion_xell_sleep_off'),
+    legion_xefg_hysteresis: chk('cfg_legion_xefg_hysteresis'),
+    legion_d16_bias: chk('cfg_legion_d16_bias'),
+    large_pages: chk('cfg_large_pages'),
+    kept_mips_mb: val('cfg_kept_mips_mb'),
+    adaptive_mip_limits: true,
+    defer_lists: true,
+    thin_stream_yield: true,
+    frame_pacing: chk('cfg_frame_pacing')
+  };
+}
+
+function populateForm(cfg) {
+  const setVal = (id, v) => { const e = document.getElementById(id); if (e && v !== undefined) e.value = v; };
+  const setChk = (id, v) => { const e = document.getElementById(id); if (e) e.checked = !!v; };
+  document.getElementById('gameDirInput').value = cfg.game_dir || '';
+  setVal('cfg_console', cfg.console);
+  setChk('cfg_skip_intro', cfg.skip_intro);
+  setVal('cfg_resolution', cfg.resolution);
+  setVal('cfg_display_mode', cfg.display_mode);
+  setVal('cfg_game_language', cfg.game_language);
+  setVal('cfg_upscaler', cfg.upscaler);
+  setVal('cfg_upscaler_mode', cfg.upscaler_mode);
+  setVal('cfg_dlss_preset', cfg.dlss_preset);
+  setVal('cfg_upscaler_sharpening', cfg.upscaler_sharpening);
+  setVal('cfg_frame_generation', cfg.frame_generation);
+  setVal('cfg_frame_generator', cfg.frame_generator);
+  setVal('cfg_ray_tracing', cfg.ray_tracing);
+  setVal('cfg_reflex', cfg.reflex);
+  setVal('cfg_texture_detail', cfg.texture_detail);
+  setVal('cfg_motion_blur', cfg.motion_blur);
+  setVal('cfg_legion_low_ram_mb', cfg.legion_low_ram_mb);
+  setVal('cfg_legion_tex_speed_demote', cfg.legion_tex_speed_demote);
+  setVal('cfg_legion_priority', cfg.legion_priority);
+  setChk('cfg_legion_async_saves', cfg.legion_async_saves);
+  setChk('cfg_legion_hires_sleep', cfg.legion_hires_sleep);
+  setChk('cfg_legion_card_heap_ahead', cfg.legion_card_heap_ahead);
+  setChk('cfg_legion_empty_list_fast', cfg.legion_empty_list_fast);
+  setChk('cfg_legion_frame_breakdown', cfg.legion_frame_breakdown);
+  setChk('cfg_legion_xell_sleep_off', cfg.legion_xell_sleep_off);
+  setChk('cfg_legion_xefg_hysteresis', cfg.legion_xefg_hysteresis);
+  setChk('cfg_legion_d16_bias', cfg.legion_d16_bias);
+  setChk('cfg_large_pages', cfg.large_pages);
+  setVal('cfg_kept_mips_mb', cfg.kept_mips_mb);
+  setChk('cfg_frame_pacing', cfg.frame_pacing);
+
+  document.querySelectorAll('.theme-card').forEach(c => {
+    c.classList.toggle('active', c.dataset.theme === (cfg.overlay_theme || 'legion'));
+  });
+  applyLang(cfg.ui_lang || 'en');
+}
+
+function renderReadiness(r) {
+  document.getElementById('hwBadge').textContent =
+    `${r.cpu_threads}T CPU · ${r.ram_total_gb.toFixed(1)} GB RAM (${r.ram_free_gb.toFixed(1)} GB free)`;
+  document.getElementById('shadersTag').textContent = `${r.shaders_count} SHADERS`;
+  document.getElementById('gameDirTag').textContent = r.game_dir_valid ? 'VERIFIED' : 'REQUIRED';
+  document.getElementById('gameDirTag').style.color = r.game_dir_valid ? 'var(--cyan)' : 'var(--warn)';
+
+  const items = [
+    { ok: r.exe_found, name: 'Legion Runtime', meta: r.exe_label },
+    { ok: r.game_dir_valid, name: 'game_scarlett_master.exe', meta: r.game_dir_valid ? 'Found (read-only)' : 'Not selected' },
+    { ok: r.runtimes_d3d12, name: 'D3D12 Agility SDK', meta: r.runtimes_d3d12 ? 'D3D12Core.dll OK' : 'Click Install Runtimes' },
+    { ok: r.runtimes_dlss || r.runtimes_fsr || r.runtimes_xess, name: 'Upscalers / FG SDKs',
+      meta: [r.runtimes_dlss && 'DLSS', r.runtimes_xess && 'XeSS', r.runtimes_fsr && 'FSR', r.runtimes_streamline && 'SL'].filter(Boolean).join(' · ') || 'Missing' },
+    { ok: r.large_pages_granted, warnOnly: true, name: '2 MiB OS Large Pages',
+      meta: r.large_pages_granted ? 'SeLockMemoryPrivilege Active' : '4 KiB Default (Optional)' }
+  ];
+
+  const list = document.getElementById('readinessList');
+  list.innerHTML = items.map(it => {
+    const cls = it.ok ? 'ok' : (it.warnOnly ? 'warn' : 'err');
+    return `<div class="pill"><div class="pill-left"><span class="dot ${cls}"></span><span>${it.name}</span></div><span class="pill-meta">${it.meta}</span></div>`;
+  }).join('');
+}
+
+function renderLogs(l) {
+  if (!l.exists) {
+    document.getElementById('stFps').textContent = '--';
+    document.getElementById('stXefg').textContent = '--';
+    document.getElementById('stPrep').textContent = '--';
+    document.getElementById('stVram').textContent = '--';
+    return;
+  }
+  document.getElementById('stFps').textContent = l.samples > 0 ? `${l.fps_med.toFixed(1)} / ${l.fps_max.toFixed(0)}` : '--';
+  document.getElementById('stXefg').textContent = l.xefg_med > 0 ? `${l.xefg_med.toFixed(1)} FPS` : 'OFF';
+  document.getElementById('stPrep').textContent = l.samples > 0 ? `${l.prep_med.toFixed(1)} ms` : '--';
+  document.getElementById('stVram').textContent = `${(l.vram_max_mb / 1024).toFixed(1)} GB · ${l.errors} err`;
+  const box = document.getElementById('logTail');
+  box.textContent = l.tail.join('\n') || 'Log is empty.';
+  box.scrollTop = box.scrollHeight;
+}
+
+function updateActionBar() {
+  if (!currentState) return;
+  const d = I18N[currentLang];
+  const r = currentState.readiness;
+  const cfg = readFormConfig();
+  const playBtn = document.getElementById('btnPlay');
+  const statusEl = document.getElementById('actionStatus');
+  const subEl = document.getElementById('actionSub');
+
+  subEl.textContent = `${cfg.resolution.toUpperCase()} · ${cfg.upscaler.toUpperCase()} ${cfg.upscaler_mode} · FG ${cfg.frame_generation} (${cfg.frame_generator.toUpperCase()}) · ${cfg.console.toUpperCase()}`;
+
+  if (r.running) {
+    statusEl.textContent = d.running;
+    statusEl.style.color = 'var(--cyan)';
+    playBtn.textContent = d.stop;
+    playBtn.classList.add('running');
+    playBtn.disabled = false;
+  } else if (!r.exe_found) {
+    statusEl.textContent = d.missing_exe;
+    statusEl.style.color = 'var(--err)';
+    playBtn.textContent = d.play;
+    playBtn.classList.remove('running');
+    playBtn.disabled = true;
+  } else if (!r.game_dir_valid) {
+    statusEl.textContent = d.missing_dir;
+    statusEl.style.color = 'var(--warn)';
+    playBtn.textContent = d.play;
+    playBtn.classList.remove('running');
+    playBtn.disabled = true;
+  } else {
+    statusEl.textContent = d.ready;
+    statusEl.style.color = 'var(--fg)';
+    playBtn.textContent = d.play;
+    playBtn.classList.remove('running');
+    playBtn.disabled = false;
+  }
+}
+
+window.__legionDispatch = function(ev, payload) {
+  if (ev === 'state') {
+    currentState = payload;
+    document.getElementById('topVersion').textContent = `v${payload.version} · BASE ${payload.upstream}`;
+    populateForm(payload.config);
+    renderReadiness(payload.readiness);
+    renderLogs(payload.logs);
+    updateActionBar();
+  } else if (ev === 'toast') {
+    showToast(payload.kind, payload.message);
+  }
+};
+
+// Navigation tabs
+document.querySelectorAll('.nav-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById('tab-' + b.dataset.tab).classList.add('active');
+  });
+});
+
+// Language switch
+document.getElementById('langEn').onclick = () => { applyLang('en'); send({ cmd: 'saveConfig', config: readFormConfig() }); };
+document.getElementById('langPt').onclick = () => { applyLang('pt'); send({ cmd: 'saveConfig', config: readFormConfig() }); };
+
+// Theme cards
+document.querySelectorAll('.theme-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.theme-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+    updateActionBar();
+  });
+});
+
+// Live summary update on any form change
+document.querySelectorAll('select, input').forEach(el => {
+  el.addEventListener('change', updateActionBar);
+});
+
+// Presets
+document.getElementById('btnPresetLegion').onclick = () => {
+  ['cfg_legion_async_saves','cfg_legion_hires_sleep','cfg_legion_card_heap_ahead','cfg_legion_empty_list_fast',
+   'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias','cfg_frame_pacing']
+    .forEach(id => document.getElementById(id).checked = true);
+  document.getElementById('cfg_legion_low_ram_mb').value = '1024';
+  document.getElementById('cfg_legion_tex_speed_demote').value = 'off';
+  document.getElementById('cfg_legion_priority').value = 'above_normal';
+  send({ cmd: 'saveConfig', config: readFormConfig() });
+};
+document.getElementById('btnPresetVodka').onclick = () => {
+  ['cfg_legion_async_saves','cfg_legion_hires_sleep','cfg_legion_card_heap_ahead','cfg_legion_empty_list_fast',
+   'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias','cfg_large_pages']
+    .forEach(id => document.getElementById(id).checked = false);
+  document.getElementById('cfg_legion_low_ram_mb').value = 'off';
+  document.getElementById('cfg_legion_tex_speed_demote').value = 'on';
+  document.getElementById('cfg_legion_priority').value = 'normal';
+  send({ cmd: 'saveConfig', config: readFormConfig() });
+};
+
+// Buttons
+document.getElementById('btnPickDir').onclick = () => send({ cmd: 'pickGameDir' });
+document.getElementById('btnRuntimes').onclick = () => send({ cmd: 'installRuntimes' });
+document.getElementById('btnNvProfile').onclick = () => send({ cmd: 'setupNvProfile' });
+document.getElementById('btnLargePages').onclick = () => send({ cmd: 'enableLargePages' });
+document.getElementById('btnRefreshLogs').onclick = () => send({ cmd: 'refreshLogs' });
+document.getElementById('btnOpenLogs').onclick = () => send({ cmd: 'openFolder', target: 'logs' });
+document.getElementById('btnOpenLegion').onclick = () => send({ cmd: 'openFolder', target: 'legion' });
+document.getElementById('btnOpenGame').onclick = () => send({ cmd: 'openFolder', target: 'game' });
+document.getElementById('btnResetDefaults').onclick = () => send({ cmd: 'resetDefaults' });
+document.getElementById('btnSave').onclick = () => send({ cmd: 'saveConfig', config: readFormConfig() });
+document.getElementById('btnPlay').onclick = () => {
+  if (currentState?.readiness?.running) {
+    send({ cmd: 'stopGame' });
+  } else {
+    send({ cmd: 'launchGame', config: readFormConfig() });
+  }
+};
+
+// Boot
+window.addEventListener('DOMContentLoaded', () => send({ cmd: 'loadState' }));
+</script>
+</body>
+</html>
