@@ -183,6 +183,16 @@ pub(crate) fn on() -> bool {
     asked() > 0
 }
 
+// A request survives a failed swap-chain creation. Only the owner
+// published by activate can reserve space, at the SDK-clamped count.
+fn reserved_frames(state: Startup, requested: u32, offered: u32) -> u32 {
+    if state == Startup::Active { requested.min(offered).saturating_sub(1) } else { 0 }
+}
+
+pub(crate) fn reserved_generated_each() -> u32 {
+    reserved_frames(startup(), asked(), most())
+}
+
 /// Intel's swap chain presents in this run (made at the swap chain's creation). Read without [`RUNNING`]'s lock: the
 /// presenting thread holds it through XeLL's wait ([`sleep`]), and other threads ask this each frame.
 pub(crate) fn presents() -> bool {
@@ -361,6 +371,61 @@ unsafe extern "C" fn log(message: *const c_char, level: u32, _: *mut c_void) {
     }
 }
 
+/// Whether `LEGION_XELL_SLEEP` disables blocking `xellSleep` calls (credit:
+/// TEQUILA v3.1.1 / neon-agi, GPL-3.0). Unset keeps VODKA v0.9.0 default.
+fn parse_xell_sleep_disabled(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
+fn xell_sleep_disabled() -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| {
+        let off = parse_xell_sleep_disabled(std::env::var("LEGION_XELL_SLEEP").ok().as_deref());
+        if off {
+            tracing::info!(
+                "legion: XeLL blocking sleep disabled (LEGION_XELL_SLEEP=off); keeping low-latency mode and markers"
+            );
+        }
+        off
+    })
+}
+
+/// Whether `LEGION_XEFG_HYSTERESIS` requires two consecutive valid tagged
+/// frames before re-enabling XeSS FG after a pause/menu transition (credit:
+/// TEQUILA v3.1.1 / Hyperport v0.2.8, GPL-3.0). Unset keeps VODKA v0.9.0 default.
+fn parse_xefg_hysteresis(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+fn xefg_hysteresis_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_xefg_hysteresis(std::env::var("LEGION_XEFG_HYSTERESIS").ok().as_deref());
+        if on {
+            tracing::info!(
+                frames = 2u8,
+                "legion: XeSS FG 2-frame resume hysteresis enabled (LEGION_XEFG_HYSTERESIS=on)"
+            );
+        }
+        on
+    })
+}
+
+/// Decides whether XeSS FG may be active on this tagged frame. When hysteresis
+/// is enabled and generation is currently paused, requires 2 consecutive valid
+/// frames before re-enabling.
+fn resume_ready(hysteresis: bool, enabled: bool, ready_streak: &mut u8) -> bool {
+    if enabled {
+        return true;
+    }
+    if !hysteresis {
+        *ready_streak = 2;
+        return true;
+    }
+    *ready_streak = ready_streak.saturating_add(1);
+    *ready_streak >= 2
+}
+
 /// The running context: XeSS FG's and XeLL's, the present id both carry, the flags it was made with.
 struct Running {
     fg: Handle,
@@ -369,6 +434,8 @@ struct Running {
     flags: u32,
     enabled: bool,
     tagged: bool,
+    /// Consecutive valid tagged frames observed while paused (`LEGION_XEFG_HYSTERESIS`).
+    ready_streak: u8,
     /// The frame id last given to `xellSleep`.
     slept: Option<u32>,
     meter: Meter,
@@ -577,7 +644,7 @@ fn build(
     );
     let running = Running {
         fg: generation.transfer(), xell: latency.transfer(), id: 0, flags, enabled: false,
-        tagged: false, slept: None, meter: Meter::new(),
+        tagged: false, ready_streak: 0, slept: None, meter: Meter::new(),
     };
     Ok((swap_chain, running, most))
 }
@@ -622,6 +689,7 @@ pub(crate) fn tag(
     r.tagged = false;
     let Some(input) = crate::dlssfg::take_for_xefg() else {
         r.meter.untagged += 1;
+        r.ready_streak = 0;
         set_enabled(api, r, false);
         return None;
     };
@@ -633,8 +701,16 @@ pub(crate) fn tag(
         if !SAID.swap(true, Relaxed) {
             tracing::warn!(made = r.flags, frame = want, "XeSS frame generation: the frame's motion vectors or depth are of another kind; presented as they are (said once)");
         }
+        r.ready_streak = 0;
         set_enabled(api, r, false);
         return None;
+    }
+    let hysteresis = xefg_hysteresis_enabled();
+    let was_enabled = r.enabled;
+    let should_enable = resume_ready(hysteresis, was_enabled, &mut r.ready_streak);
+    if hysteresis && should_enable && !was_enabled {
+        // Order SetEnabled(true) ahead of resource/constant tagging on resume.
+        set_enabled(api, r, true);
     }
     let tag = |kind: u32, res: &ID3D12Resource, size: [u32; 2], state: D3D12_RESOURCE_STATES| ResourceData {
         kind,
@@ -651,7 +727,7 @@ pub(crate) fn tag(
         projection,
         jitter: input.jitter,
         motion_scale: input.vectors_scale,
-        reset_history: u32::from(input.reset || !r.enabled),
+        reset_history: u32::from(input.reset || !was_enabled),
         frame_render_time: 0.0,
     };
     let raw = list.as_raw();
@@ -675,12 +751,15 @@ pub(crate) fn tag(
         if !SAID.swap(true, Relaxed) {
             tracing::warn!(code, "XeSS frame generation: a frame could not be tagged; presented as it is (said once)");
         }
+        r.ready_streak = 0;
         set_enabled(api, r, false);
         // Some may have been tagged (recorded into the list) before the failure.
         return Some([input.depth, input.vectors]);
     }
     r.tagged = true;
-    set_enabled(api, r, true);
+    if should_enable {
+        set_enabled(api, r, true);
+    }
     Some([input.depth, input.vectors])
 }
 
@@ -690,17 +769,21 @@ fn claim_sleep(slept: &mut Option<u32>, id: u32) -> bool {
 
 /// XeLL's wait before the frame of `r.id`, once per id: the first XeLL call with a new id while latency reduction is on.
 fn sleep(api: &Api, r: &mut Running) {
-    if claim_sleep(&mut r.slept, r.id) {
-        let started = std::time::Instant::now();
-        // SAFETY: a live XeLL context.
-        let code = unsafe { (api.xell_sleep)(r.xell, r.id) };
-        if code != SUCCESS {
-            tracing::warn!(code, id = r.id, "XeLL sleep failed");
-        }
-        let ms = started.elapsed().as_secs_f32() * 1000.0;
-        r.meter.sleep_ms += f64::from(ms);
-        r.meter.sleep_longest_ms = r.meter.sleep_longest_ms.max(ms);
+    if !claim_sleep(&mut r.slept, r.id) {
+        return;
     }
+    if xell_sleep_disabled() {
+        return;
+    }
+    let started = std::time::Instant::now();
+    // SAFETY: a live XeLL context.
+    let code = unsafe { (api.xell_sleep)(r.xell, r.id) };
+    if code != SUCCESS {
+        tracing::warn!(code, id = r.id, "XeLL sleep failed");
+    }
+    let ms = started.elapsed().as_secs_f32() * 1000.0;
+    r.meter.sleep_ms += f64::from(ms);
+    r.meter.sleep_longest_ms = r.meter.sleep_longest_ms.max(ms);
 }
 
 fn set_enabled(api: &Api, r: &mut Running, on: bool) {
@@ -709,6 +792,7 @@ fn set_enabled(api: &Api, r: &mut Running, on: bool) {
         unsafe { (api.set_enabled)(r.fg, u32::from(on)) };
         r.enabled = on;
         if !on {
+            r.ready_streak = 0;
             r.meter.pauses += 1;
             SHOWN_EACH.store(0, Relaxed);
             crate::dlssfg::OBSERVED.clear();
@@ -730,6 +814,19 @@ pub(crate) fn before_present() {
     }
 }
 
+// F9 and the advisor need the latest multiplier, not the last successful
+// one. A plain present can leave the proxy enabled for the following frame.
+// Return true only for the first generated present, for the one-time log.
+fn record_present(shown: &AtomicU32, generated: &AtomicU64, enabled: bool, code: i32, status: &PresentStatus) -> bool {
+    let each = if enabled && code == SUCCESS && status.frame_gen_result >= 0 && status.frames_presented > 1 {
+        status.frames_presented
+    } else {
+        0
+    };
+    shown.store(each, Relaxed);
+    each > 1 && generated.fetch_add(u64::from(each - 1), Relaxed) == 0
+}
+
 /// Right after the present call: what the present showed.
 pub(crate) fn after_present() {
     let mut running = held();
@@ -742,6 +839,7 @@ pub(crate) fn after_present() {
         (api.last_status)(r.fg, &mut status)
     };
     r.id = r.id.wrapping_add(1);
+    let first_generated = record_present(&SHOWN_EACH, &GENERATED, r.enabled, status_code, &status);
     if status_code != SUCCESS {
         crate::dlssfg::OBSERVED.clear();
         sleep(api, r);
@@ -762,17 +860,40 @@ pub(crate) fn after_present() {
     }
     // One picture (a failed or plain present) clears it.
     crate::dlssfg::OBSERVED.shown(crate::dlssfg::Backend::Xess, if r.enabled { status.frames_presented } else { 0 });
-    if status.frames_presented > 1 {
-        if GENERATED.fetch_add(u64::from(status.frames_presented - 1), Relaxed) == 0 {
-            tracing::info!(shown = status.frames_presented, "XeSS frame generation: generating");
-        }
-        SHOWN_EACH.store(status.frames_presented, Relaxed);
+    if first_generated {
+        tracing::info!(shown = status.frames_presented, "XeSS frame generation: generating");
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn last_multiplier_clears_on_plain_disabled_and_failed_presents_then_recovers() {
+        for (enabled, code, result, frames) in [
+            (true, SUCCESS, 0, 1),
+            (true, SUCCESS, 0, 0),
+            (true, -1, 0, 2),
+            (true, SUCCESS, -1, 2),
+            (false, SUCCESS, 0, 2),
+        ] {
+            let shown = AtomicU32::new(0);
+            let generated = AtomicU64::new(0);
+            let first = PresentStatus { frames_presented: 2, ..Default::default() };
+            assert!(record_present(&shown, &generated, true, SUCCESS, &first));
+            assert_eq!(shown.load(Relaxed), 2);
+            assert_eq!(generated.load(Relaxed), 1);
+            let next = PresentStatus { frames_presented: frames, frame_gen_result: result, ..Default::default() };
+            assert!(!record_present(&shown, &generated, enabled, code, &next));
+            assert_eq!(shown.load(Relaxed), 0);
+            assert_eq!(generated.load(Relaxed), 1);
+            let resumed = PresentStatus { frames_presented: 4, ..Default::default() };
+            assert!(!record_present(&shown, &generated, true, SUCCESS, &resumed));
+            assert_eq!(shown.load(Relaxed), 4);
+            assert_eq!(generated.load(Relaxed), 4);
+        }
+    }
 
     #[test]
     fn startup_is_terminal_and_sleep_is_once_per_id_even_on_failure() {
@@ -785,6 +906,24 @@ mod tests {
             assert!(claim_sleep(&mut slept, id));
             assert!(!claim_sleep(&mut slept, id));
         }
+    }
+
+    #[test]
+    fn failed_swap_chain_releases_headroom_even_with_a_saved_request() {
+        let state = AtomicU8::new(Startup::Pending as u8);
+        let most = AtomicU32::new(4);
+        let shown = AtomicU32::new(3);
+        let mut owner = None;
+        assert_eq!(reserved_frames(Startup::Pending, 4, 4), 0);
+        let chain = activate::<(), ()>(4, &state, &most, &shown, &mut owner, || Err("refused".into()));
+        assert!(chain.is_none() && owner.is_none());
+        let phase = phase(true, state.load(Acquire));
+        assert_eq!(phase, Startup::PlainFallback);
+        assert_eq!(reserved_frames(phase, 4, most.load(Relaxed)), 0);
+        assert_eq!(reserved_frames(phase, 4, 4), 0);
+        assert_eq!(reserved_frames(Startup::Disabled, 4, 4), 0);
+        assert_eq!(reserved_frames(Startup::Active, 4, 2), 1);
+        assert_eq!(reserved_frames(Startup::Active, 3, 4), 2);
     }
 
     #[test]
@@ -847,5 +986,35 @@ mod tests {
             assert_eq!(*held_order(), expected);
             held_order().clear();
         }
+    }
+
+    #[test]
+    fn legion_xell_sleep_and_hysteresis_state_machine() {
+        assert!(!parse_xell_sleep_disabled(None));
+        assert!(!parse_xell_sleep_disabled(Some("on")));
+        assert!(!parse_xell_sleep_disabled(Some("1")));
+        assert!(parse_xell_sleep_disabled(Some("0")));
+        assert!(parse_xell_sleep_disabled(Some("OFF")));
+        assert!(parse_xell_sleep_disabled(Some("false")));
+        assert!(parse_xell_sleep_disabled(Some("no")));
+
+        assert!(!parse_xefg_hysteresis(None));
+        assert!(!parse_xefg_hysteresis(Some("0")));
+        assert!(!parse_xefg_hysteresis(Some("off")));
+        assert!(parse_xefg_hysteresis(Some("1")));
+        assert!(parse_xefg_hysteresis(Some("ON")));
+        assert!(parse_xefg_hysteresis(Some("true")));
+
+        // Without hysteresis, resumes on the first valid tagged frame.
+        let mut streak = 0;
+        assert!(resume_ready(false, false, &mut streak));
+        // With hysteresis, requires 2 consecutive valid frames before resuming.
+        streak = 0;
+        assert!(!resume_ready(true, false, &mut streak));
+        assert_eq!(streak, 1);
+        assert!(resume_ready(true, false, &mut streak));
+        assert_eq!(streak, 2);
+        // Once enabled, stays ready.
+        assert!(resume_ready(true, true, &mut streak));
     }
 }

@@ -3,8 +3,8 @@
 1 ICON "legion.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     0,4,0,0
-PRODUCTVERSION  0,4,0,0
+FILEVERSION     0,5,0,0
+PRODUCTVERSION  0,5,0,0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0x0L
 FILEOS          VOS_NT_WINDOWS32
@@ -16,13 +16,13 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName",      "FelpX (GPL-3.0-or-later)\0"
-            VALUE "FileDescription",  "Legion Runtime (base VODKA v0.8.1 / LarpCity)\0"
-            VALUE "FileVersion",      "0.4.0.0\0"
+            VALUE "FileDescription",  "Legion Runtime (base VODKA v0.9.0 / LarpCity)\0"
+            VALUE "FileVersion",      "0.5.0.0\0"
             VALUE "InternalName",     "legion\0"
-            VALUE "LegalCopyright",   "GPL-3.0-or-later - Credits: VODKA, LarpCity, MiniXS, PengVIn, VIctory Bogdy\0"
+            VALUE "LegalCopyright",   "GPL-3.0-or-later - Credits: VODKA, LarpCity, larp-more-better, TEQUILA, Hyperport, Beer, MiniXS, PengVIn, VIctory Bogdy\0"
             VALUE "OriginalFilename", "legion.exe\0"
             VALUE "ProductName",      "Legion\0"
-            VALUE "ProductVersion",   "0.4.0\0"
+            VALUE "ProductVersion",   "0.5.0\0"
         END
     END
     BLOCK "VarFileInfo"

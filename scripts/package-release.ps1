@@ -2,12 +2,12 @@
 .SYNOPSIS
 Packages a clean, redistributable Legion Windows x64 release ZIP and SHA256SUMS.txt into dist/v<Version>/.
 .EXAMPLE
-.\scripts\package-release.ps1 -Version 0.4.0 -Variant x86_64-v3 -ExePath "target\x86_64-pc-windows-msvc\release\legion.exe"
-.\scripts\package-release.ps1 -Version 0.4.0 -Variant Launcher-Kit -NoExe
+.\scripts\package-release.ps1 -Version 0.5.0 -Variant x86_64-v3 -ExePath "target\x86_64-pc-windows-msvc\release\legion.exe"
+.\scripts\package-release.ps1 -Version 0.5.0 -Variant Launcher-Kit -NoExe
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = '0.4.0',
+    [string]$Version = '0.5.0',
     [Parameter(Mandatory)]
     [string]$Variant,
     [string]$ExePath = '',

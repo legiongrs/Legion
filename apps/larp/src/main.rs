@@ -4,6 +4,7 @@
 //! the user's cache directory (outside the repository).
 
 mod agility;
+mod batch_contexts;
 mod census;
 mod copyback;
 mod evidence;
@@ -79,12 +80,12 @@ fn tune_allocator() {
 #[used]
 static BUILD_ID: &str = concat!("LEGION-BUILD-ID:", env!("LEGION_BUILD_ID"), ";");
 
-const LEGION_VERSION: &str = "0.4.0";
+const LEGION_VERSION: &str = "0.5.0";
 
 #[derive(Parser)]
 #[command(
     name = "legion",
-    version = "0.4.0 (base VODKA 0.8.1)",
+    version = "0.5.0 (base VODKA 0.9.0)",
     about = "Legion - Custom Xbox Series runtime on Windows (based on VODKA / LarpCity, GPL-3.0)"
 )]
 struct Cli {
@@ -318,13 +319,72 @@ fn apply_process_priority() {
     }
 }
 
+/// Probes whether 2 MiB OS Large Pages (`SeLockMemoryPrivilege`) are usable
+/// when `MIMALLOC_ALLOW_LARGE_OS_PAGES=1` is set in the launcher environment
+/// (adapted from larp-more-better v0.8.1, GPL-3.0-or-later). Never fails startup.
+#[cfg(windows)]
+fn log_large_pages_status() {
+    let asked = std::env::var("MIMALLOC_ALLOW_LARGE_OS_PAGES")
+        .ok()
+        .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"));
+    if !asked {
+        return;
+    }
+    const MEM_COMMIT: u32 = 0x0000_1000;
+    const MEM_RESERVE: u32 = 0x0000_2000;
+    const MEM_LARGE_PAGES: u32 = 0x2000_0000;
+    const MEM_RELEASE: u32 = 0x0000_8000;
+    const PAGE_READWRITE: u32 = 0x04;
+    unsafe extern "system" {
+        fn GetLargePageMinimum() -> usize;
+        fn VirtualAlloc(addr: *mut std::ffi::c_void, size: usize, alloc_type: u32, protect: u32) -> *mut std::ffi::c_void;
+        fn VirtualFree(addr: *mut std::ffi::c_void, size: usize, free_type: u32) -> i32;
+    }
+    // SAFETY: GetLargePageMinimum has no preconditions; if non-zero, probing one
+    // large page and immediately freeing it verifies SeLockMemoryPrivilege cleanly.
+    let min_bytes = unsafe { GetLargePageMinimum() };
+    let granted = if min_bytes > 0 {
+        let p = unsafe {
+            VirtualAlloc(
+                std::ptr::null_mut(),
+                min_bytes,
+                MEM_RESERVE | MEM_COMMIT | MEM_LARGE_PAGES,
+                PAGE_READWRITE,
+            )
+        };
+        if !p.is_null() {
+            unsafe {
+                VirtualFree(p, 0, MEM_RELEASE);
+            }
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    if granted {
+        tracing::info!(
+            page_kib = min_bytes / 1024,
+            "legion: 2 MiB Large OS Pages active for mimalloc (MIMALLOC_ALLOW_LARGE_OS_PAGES=1, SeLockMemoryPrivilege granted)"
+        );
+    } else {
+        tracing::info!(
+            page_kib = min_bytes / 1024,
+            "legion: MIMALLOC_ALLOW_LARGE_OS_PAGES=1 set, falling back to 4 KiB pages (SeLockMemoryPrivilege not granted; run enable-large-pages-admin.cmd once to enable)"
+        );
+    }
+}
+
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
-    larp_gpu::overlay::set_version(concat!("0.4.0 · ", env!("LEGION_TARGET_CPU")));
+    larp_gpu::overlay::set_version(concat!("0.5.0 · ", env!("LEGION_TARGET_CPU")));
     larp_core::logging::init();
     #[cfg(windows)]
     apply_process_priority();
+    #[cfg(windows)]
+    log_large_pages_status();
     struct LogFlushGuard;
     impl Drop for LogFlushGuard {
         fn drop(&mut self) {

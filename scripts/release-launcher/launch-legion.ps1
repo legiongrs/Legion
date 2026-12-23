@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Isolated launcher for Legion v0.4.0 (Windows x64, base VODKA v0.8.1).
+Isolated launcher for Legion v0.5.0 (Windows x64, base VODKA v0.9.0).
 Reads your game folder from game-dir.txt (or prompts on first run) and downloads
 official verified runtimes via scripts\get-runtimes.ps1 if missing.
 .EXAMPLE
@@ -86,7 +86,7 @@ $env:LARP_THIN_STREAM_YIELD   = '1'
 $env:LARP_LOG                 = 'info'
 $env:NO_COLOR                 = '1'
 
-# 6. Legion v0.3.0 + v0.4.0 optimizations (all individually toggleable for A/B testing):
+# 6. Legion v0.3.0 + v0.4.0 + v0.5.0 optimizations (all individually toggleable for A/B testing):
 # - LEGION_LOW_RAM_MB=1024: lowers RAM-pressure threshold for 16 GB PCs (set '' to use upstream 2048 MiB)
 # - LEGION_TEX_SPEED_DEMOTE=off: keeps road textures sharp at high speed (auto-falls back under memory pressure)
 # - LEGION_PRIORITY=above_normal: raises Win32 process priority class
@@ -95,14 +95,22 @@ $env:NO_COLOR                 = '1'
 # - LEGION_CARD_HEAP_AHEAD=on: pre-allocates 1 spare 128 MiB Kind::Card heap in background while under VRAM target
 # - LEGION_EMPTY_LIST_FAST=on: fast path in Host::submit for empty command lists
 # - LEGION_FRAME_BREAKDOWN=on: logs 5-second per-frame layer averages in logs/play.log
-$env:LEGION_LOW_RAM_MB        = '1024'
-$env:LEGION_TEX_SPEED_DEMOTE  = 'off'
-$env:LEGION_PRIORITY          = 'above_normal'
-$env:LEGION_ASYNC_SAVES       = 'on'
-$env:LEGION_HIRES_SLEEP       = 'on'
-$env:LEGION_CARD_HEAP_AHEAD   = 'on'
-$env:LEGION_EMPTY_LIST_FAST   = 'on'
-$env:LEGION_FRAME_BREAKDOWN   = 'on'
+# - LEGION_XELL_SLEEP=off: bypasses blocking xellSleep while keeping XeLL low-latency + markers (XeSS FG anti-stutter)
+# - LEGION_XEFG_HYSTERESIS=on: requires 2 consecutive valid frames before resuming XeSS FG after pause/menus
+# - LEGION_D16_BIAS=on: scales D16_S8 depth bias 256x to eliminate concentric headlight shadow ripples at night
+# - MIMALLOC_ALLOW_LARGE_OS_PAGES=1: uses 2 MiB OS Large Pages when SeLockMemoryPrivilege is granted (graceful fallback)
+$env:LEGION_LOW_RAM_MB             = '1024'
+$env:LEGION_TEX_SPEED_DEMOTE       = 'off'
+$env:LEGION_PRIORITY               = 'above_normal'
+$env:LEGION_ASYNC_SAVES            = 'on'
+$env:LEGION_HIRES_SLEEP            = 'on'
+$env:LEGION_CARD_HEAP_AHEAD        = 'on'
+$env:LEGION_EMPTY_LIST_FAST        = 'on'
+$env:LEGION_FRAME_BREAKDOWN        = 'on'
+$env:LEGION_XELL_SLEEP             = 'off'
+$env:LEGION_XEFG_HYSTERESIS        = 'on'
+$env:LEGION_D16_BIAS               = 'on'
+$env:MIMALLOC_ALLOW_LARGE_OS_PAGES = '1'
 
 # Native Legion HUD themes: 'legion' (OLED graphite + #ff1493) or 'legion-wine' (crimson-wine + #ff1493)
 $env:LARP_OVERLAY_THEME       = 'legion'
@@ -141,9 +149,10 @@ Set-Location -LiteralPath $here
 $args_ = @('run', "`"$title`"", '--execute', '--console', $Console, '--')
 if (-not $Intro) { $args_ += '-skipToIIS' }
 
-Write-Host "=== LEGION v0.4.0 ($Console | RT Hardware | Theme: $($env:LARP_OVERLAY_THEME)) ===" -ForegroundColor Magenta
+Write-Host "=== LEGION v0.5.0 ($Console | Base VODKA v0.9.0 | RT Hardware | Theme: $($env:LARP_OVERLAY_THEME)) ===" -ForegroundColor Magenta
 Write-Host "v0.3:  LOW_RAM=$($env:LEGION_LOW_RAM_MB)MB | SPEED_DEMOTE=$($env:LEGION_TEX_SPEED_DEMOTE) | PRIORITY=$($env:LEGION_PRIORITY)"
 Write-Host "v0.4:  ASYNC_SAVES=$($env:LEGION_ASYNC_SAVES) | HIRES_SLEEP=$($env:LEGION_HIRES_SLEEP) | CARD_HEAP_AHEAD=$($env:LEGION_CARD_HEAP_AHEAD) | EMPTY_LIST_FAST=$($env:LEGION_EMPTY_LIST_FAST) | BREAKDOWN=$($env:LEGION_FRAME_BREAKDOWN)"
+Write-Host "v0.5:  XELL_SLEEP=$($env:LEGION_XELL_SLEEP) | XEFG_HYSTERESIS=$($env:LEGION_XEFG_HYSTERESIS) | D16_BIAS=$($env:LEGION_D16_BIAS) | LARGE_PAGES=$($env:MIMALLOC_ALLOW_LARGE_OS_PAGES)"
 Write-Host "FG:    $fgLabel"
 Write-Host "Game:  $title"
 Write-Host "Data:  $env:LARP_DATA_DIR"
