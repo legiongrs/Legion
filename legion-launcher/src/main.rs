@@ -20,6 +20,7 @@ use wry::WebViewBuilder;
 // Embedded offline assets (zero external CDNs, 100% self-contained)
 const INDEX_HTML: &[u8] = include_bytes!("../ui/index.html");
 const LOGO_PNG: &[u8] = include_bytes!("../assets/logo-256.png");
+const LAUNCHER_ICON_PNG: &[u8] = include_bytes!("../assets/launcher-icon-256.png");
 const FONT_HEADING: &[u8] = include_bytes!("../../crates/larp-overlay/assets/Heading.ttf");
 const FONT_SEMIBOLD: &[u8] = include_bytes!("../../crates/larp-overlay/assets/SemiBold.ttf");
 const FONT_REGULAR: &[u8] = include_bytes!("../../crates/larp-overlay/assets/Regular.ttf");
@@ -635,6 +636,7 @@ fn main() {
             let (mime, body): (&str, &'static [u8]) = match path {
                 "/" | "/index.html" => ("text/html; charset=utf-8", INDEX_HTML),
                 "/assets/logo.png" => ("image/png", LOGO_PNG),
+                "/assets/launcher-icon.png" => ("image/png", LAUNCHER_ICON_PNG),
                 "/fonts/Heading.ttf" => ("font/ttf", FONT_HEADING),
                 "/fonts/SemiBold.ttf" => ("font/ttf", FONT_SEMIBOLD),
                 "/fonts/Regular.ttf" => ("font/ttf", FONT_REGULAR),
