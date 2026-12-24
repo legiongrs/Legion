@@ -105,7 +105,8 @@ Measured on **AMD Ryzen 5 4500 (6C/12T, Zen 2) + NVIDIA RTX 3060 12 GB (Driver 6
 |---|---|---|---|---|---|---|---|
 | `Legion v0.4.0` **PGO** (`DLSS Quality` + full GPU effects) | `8.3 min` (`n=97`) | `17.9` | `14.0` / `12.6` | `32.1` / `39.1` | `84.9` / `103.6 ms` | `1,578.8 ms` | `0` / `0` |
 | `Legion v0.5.0` **no PGO** (Thin LTO, `DLSS Quality` + full GPU effects) | `2h 21m` (`n=188`) | `17.9` (`p90 22.9`) | **`15.7`** / `12.4` | `34.0` / `43.2` | `84.1` / `110.0 ms` | **`125.0 ms`** | `0` / `0` |
-| **`Legion v0.5.0` FINAL PGO** (`17.83T` counts, Fat LTO, `DLSS Quality` + full GPU effects) | **`1h 00m` (`n=683`)** | **`18.1`** *(max `26.5`)* | **`15.5` / `13.9`** | **`41.0` / `56.5`** *(max `66.9`)* | **`66.6` / `86.6 ms`** | **`97.9 ms`** *(16× lower!)* | **`0` / `0`** |
+| **`Legion v0.5.0` FINAL PGO** (`17.83T` counts, Fat LTO, `DLSS Quality` + full GPU effects) | `1h 00m` (`n=683`) | `18.1` *(max `26.5`)* | `15.5` / `13.9` | `41.0` / `56.5` *(max `66.9`)* | `66.6` / `86.6 ms` | `97.9 ms` *(16× lower!)* | `0` / `0` |
+| **`Legion v0.6.0`** (`VODKA v0.9.1` base, Thin LTO pre-PGO, `DLSS Quality` + **Raw Reflections + RR ON**) | **`2h 47m` (`n=1,637`)** | **`21.4`** *(p10 `19.8`)* | **`18.9` / `17.6`** *(+21.9%!)* | **`39.5` / `44.3`** *(p10 `36.0`)* | **`68.8` / `95.4 ms`** | **`93.1 ms`** *(p50 `18.0 ms`)* | **`0` / `0`** |
 
 - **`XeLL wait` (`LEGION_XELL_SLEEP=off`):** `0.0 ms` across all `666/666` active XeSS FG windows; frames `> 100 ms` dropped **`7×`** (`4.0/min → 0.58/min`), with only **1 hitch `>= 500 ms`** across the entire 1-hour session (`24,347` shader hits / `0` misses).
 
