@@ -1,6 +1,6 @@
 [package]
 name = "legion-launcher"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Legion Launcher - Custom Windows x64 GUI Launcher for Legion Runtime (GPL-3.0-or-later)"

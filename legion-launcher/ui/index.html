@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>LEGION v0.6.0</title>
+<title>LEGION v0.7.0</title>
 <style>
   @font-face { font-family: 'LegionHeading'; src: url('/fonts/Heading.ttf') format('truetype'); font-weight: 700; }
   @font-face { font-family: 'LegionDisplay'; src: url('/fonts/ItalicBlack.ttf') format('truetype'); font-weight: 900; }
@@ -469,6 +469,23 @@
 
   /* Compact inline HUD theme pills (Row 7 in Display & Output) */
   .theme-pills { display: inline-flex; gap: 5px; flex-shrink: 0; }
+
+  /* Visual Fidelity GPU Preset Strip */
+  .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
+  .preset-card {
+    text-align: left; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 11px 14px; cursor: pointer; transition: 0.15s ease;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .preset-card:hover { background: var(--bg-well-hover); border-color: rgba(255,255,255,0.22); }
+  .preset-card.active {
+    border-color: var(--pink);
+    background: linear-gradient(135deg, rgba(255,20,147,0.16) 0%, rgba(19,16,28,0.96) 100%);
+    box-shadow: 0 0 18px rgba(255,20,147,0.22);
+  }
+  .preset-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .preset-title { font-family: 'LegionHeading', sans-serif; font-size: 15.5px; letter-spacing: 0.04em; color: #fff; }
+  .preset-desc { font-size: 11.2px; color: var(--fg-3); line-height: 1.32; }
   .theme-card {
     display: inline-flex; align-items: center; gap: 6px;
     background: var(--bg-input); border: 1px solid var(--border-strong);
@@ -619,7 +636,7 @@
     <div class="tb-drag" id="titleDrag">
       <img class="tb-logo" src="/assets/launcher-icon.png" alt="Legion" />
       <span class="tb-wordmark">LEGION</span>
-      <span class="tb-ver" id="tbVersion">v0.6.0</span>
+      <span class="tb-ver" id="tbVersion">v0.7.0</span>
       <span class="tb-base-pill" id="tbBase">BASE VODKA v0.9.1</span>
     </div>
     <div class="tb-right">
@@ -679,7 +696,7 @@
         <div class="hero">
           <div class="hero-left">
             <div class="hero-eyebrow" data-i18n="hero_eyebrow">RUNTIME · BASE VODKA v0.9.1</div>
-            <div class="hero-title">LEGION <span id="heroVer">v0.6.0</span></div>
+            <div class="hero-title">LEGION <span id="heroVer">v0.7.0</span></div>
             <p class="hero-desc" data-i18n="hero_desc">
               Windows x64 PC runtime with D3D12 Agility SDK, DLSS / XeSS / FSR upscalers, Raw Reflections, FIFO driving streaming, and 12 reversible Legion CPU &amp; anti-hitch optimizations.
             </p>
@@ -783,9 +800,34 @@
         <div class="page-head">
           <div>
             <div class="page-title" data-i18n="gfx_page_title">Graphics</div>
-            <div class="page-sub" data-i18n="gfx_page_sub">Adjust video output, upscaling, frame generation, and in-game HUD identity.</div>
+            <div class="page-sub" data-i18n="gfx_page_sub">Adjust video output, upscaling, frame generation, and GPU-only visual fidelity.</div>
           </div>
           <span class="mini-tag" data-i18n="gfx_safe_tag">Non-destructive settings.ini merge</span>
+        </div>
+
+        <!-- 1-Click GPU Fidelity Presets (preserves CPU cuts!) -->
+        <div class="preset-grid">
+          <button class="preset-card" id="gfxPresetBalanced" data-gfx-preset="balanced" type="button">
+            <div class="preset-head">
+              <span class="preset-title" data-i18n="gp_bal_t">Balanced (8 GB)</span>
+              <span class="mini-tag">SAFE VRAM</span>
+            </div>
+            <span class="preset-desc" data-i18n="gp_bal_d">Half textures + 16× AF · Console default GI &amp; shadows for 6–8 GB GPUs.</span>
+          </button>
+          <button class="preset-card" id="gfxPresetRtx12" data-gfx-preset="rtx12gb" type="button">
+            <div class="preset-head">
+              <span class="preset-title" data-i18n="gp_12_t">RTX 12 GB Fidelity</span>
+              <span class="rec-badge" data-i18n="badge_rec">Recommended</span>
+            </div>
+            <span class="preset-desc" data-i18n="gp_12_d">Full 100% textures + High RT GI + High shadows/water/POM + 16× AF · Zero extra CPU draw calls.</span>
+          </button>
+          <button class="preset-card" id="gfxPresetUltra16" data-gfx-preset="ultra16gb" type="button">
+            <div class="preset-head">
+              <span class="preset-title" data-i18n="gp_16_t">Ultra (16 GB+)</span>
+              <span class="mini-tag">MAX RT</span>
+            </div>
+            <span class="preset-desc" data-i18n="gp_16_d">Full textures + Ultra GI, soft shadows, volumetrics, POM &amp; 1024×512 water reflections.</span>
+          </button>
         </div>
 
         <div class="grid-2">
@@ -856,9 +898,9 @@
                 <div class="row-desc" data-i18n="tex_desc">Higher detail uses more VRAM (Full ideal for 10–12 GB+).</div>
               </div>
               <select id="cfg_texture_detail">
-                <option value="default" data-i18n="opt_tex_high">High (Default / Full)</option>
-                <option value="1 level down" data-i18n="opt_tex_med">Medium (-1 Level / 8 GB)</option>
-                <option value="2 levels down" data-i18n="opt_tex_low">Low (-2 Levels / 6 GB)</option>
+                <option value="full" data-i18n="opt_tex_high">High (100% Full / 12 GB+)</option>
+                <option value="1 level down" data-i18n="opt_tex_med">Medium (Half / 8 GB)</option>
+                <option value="2 levels down" data-i18n="opt_tex_low">Low (Quarter / 6 GB)</option>
               </select>
             </div>
 
@@ -1008,6 +1050,105 @@
             </div>
           </div>
         </div>
+
+        <!-- Visual Fidelity & Reflections (GPU-Only — Zero Extra CPU Draw Calls) -->
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-wrap">
+              <svg class="card-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+              <span class="card-title" data-i18n="fid_title">Visual Fidelity, Lighting &amp; Reflections (GPU-Only)</span>
+            </div>
+            <span class="mini-tag" data-i18n="fid_badge">0 EXTRA CPU DRAW CALLS</span>
+          </div>
+
+          <div class="grid-2" style="gap:18px;">
+            <div>
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="gi_lbl">Global Illumination (RT GI)</span><span class="rec-badge">v0.7</span></div>
+                  <div class="row-desc" data-i18n="gi_desc">Ultra traces GI &amp; reflections at full screen resolution (with VODKA LDS fix).</div>
+                </div>
+                <select id="cfg_gi_quality">
+                  <option value="default" data-i18n="opt_console_def">Console Default</option>
+                  <option value="high" data-i18n="opt_high">High</option>
+                  <option value="ultra" data-i18n="opt_gi_ultra">Ultra (Full-Res)</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl" data-i18n="gpudet_lbl">Shadows, Water, Volumetrics &amp; POM</div>
+                  <div class="row-desc" data-i18n="gpudet_desc">Pure GPU shaders (sun/soft shadows, water SSR, fog, POM, skin SSS, mirrors). Keeps CPU cuts intact.</div>
+                </div>
+                <select id="cfg_gpu_detail_tier">
+                  <option value="default" data-i18n="opt_console_def">Console Default</option>
+                  <option value="high" data-i18n="opt_tier_high">High (RTX 12 GB)</option>
+                  <option value="ultra" data-i18n="opt_tier_ultra">Ultra (16 GB+)</option>
+                </select>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl" data-i18n="af_lbl">16× Anisotropic Filtering</div>
+                  <div class="row-desc" data-i18n="af_desc">Keeps asphalt, sidewalks, and distant walls razor-sharp at shallow angles.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_anisotropic_filtering" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl" data-i18n="fullref_lbl">Full-Detail Reflection Grid</div>
+                  <div class="row-desc" data-i18n="fullref_desc">Traces reflections on Ultra's full grid even when Raw Reflections is off.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_full_reflections" /><span class="sw-track"></span></label>
+              </div>
+            </div>
+
+            <div>
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl" data-i18n="texsh_lbl">Texture Sharpness (Mip Bias)</div>
+                  <div class="row-desc" data-i18n="texsh_desc">Sharp preserves fine detail under DLSS; Soft reduces shimmering on fences.</div>
+                </div>
+                <div class="seg-group" id="segTexSharp">
+                  <button class="seg-btn active" data-val="sharp">Sharp</button>
+                  <button class="seg-btn" data-val="soft">Soft</button>
+                  <button class="seg-btn" data-val="off">Off</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl" data-i18n="colf_lbl">Yellow Cast Filter</div>
+                  <div class="row-desc" data-i18n="colf_desc">Reduces warm/yellow tint live for cleaner, more natural colors.</div>
+                </div>
+                <div class="seg-group" id="segColorFilter">
+                  <button class="seg-btn active" data-val="0%">0%</button>
+                  <button class="seg-btn" data-val="25%">25%</button>
+                  <button class="seg-btn" data-val="50%">50%</button>
+                  <button class="seg-btn" data-val="75%">75%</button>
+                  <button class="seg-btn" data-val="100%">100%</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl" data-i18n="rain_lbl">Free-Roam Rain Fix</div>
+                  <div class="row-desc" data-i18n="rain_desc">Restores missing rain and wet reflective roads during free roam.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_rain_fix" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl" data-i18n="dof_lbl">Depth of Field</div>
+                  <div class="row-desc" data-i18n="dof_desc">Turn off for razor-sharp distant scenery (keep on for official cutscene look).</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_depth_of_field" /><span class="sw-track"></span></label>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- ===== TAB 3: LEGION TUNING ===== -->
@@ -1024,15 +1165,57 @@
         </div>
 
         <div class="grid-2">
-          <!-- Column 1: v0.5.0 + v0.3.0 -->
+          <!-- Column 1: v0.7.0 + v0.5.0 + v0.6.0 -->
           <div style="display:flex; flex-direction:column; gap:15px;">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title-wrap">
+                  <svg class="card-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+                  <span class="card-title" data-i18n="v07_title">v0.7.0 — Legion Original CPU Engine</span>
+                </div>
+                <span class="mini-tag">NEW</span>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="rawhash_lbl">Precomputed Raw-Reflection Hash Cache</span><span class="flag-code">RAW_HASH_CACHE</span></div>
+                  <div class="row-desc" data-i18n="rawhash_desc">Caches parsed shader hashes once at PSO creation; cuts per-draw hex parsing with Raw Reflections ON.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_legion_raw_hash_cache" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="ownedtls_lbl">4-Way MRU Region Predecessor Cache</span><span class="flag-code">OWNED_TLS_CACHE</span></div>
+                  <div class="row-desc" data-i18n="ownedtls_desc">4-slot MRU TLS cache + exact next_start gap bound cuts RwLock/BTreeMap thrashing across buffers.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_legion_owned_tls_cache" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="shadowmru_lbl">True MRU Shadow Cache + Scratch Reuse</span><span class="flag-code">SHADOW_MRU</span></div>
+                  <div class="row-desc" data-i18n="shadowmru_desc">Promotes hot fed-heap answers to slot 0, evicts LRU tail, and skips redundant zero-fills before reads.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_legion_shadow_mru" /><span class="sw-track"></span></label>
+              </div>
+
+              <div class="setting-row">
+                <div class="row-info">
+                  <div class="row-lbl"><span data-i18n="quietv_lbl">Quiet Raw-Reflection Verdict Logs</span><span class="flag-code">QUIET_VERDICT</span></div>
+                  <div class="row-desc" data-i18n="quietv_desc">Deduplicates ~76k/hr per-frame verdict disk writes while preserving every fault &amp; 1-min heartbeat.</div>
+                </div>
+                <label class="switch"><input type="checkbox" id="cfg_legion_quiet_verdict" /><span class="sw-track"></span></label>
+              </div>
+            </div>
+
             <div class="card">
               <div class="card-head">
                 <div class="card-title-wrap">
                   <svg class="card-icon" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
                   <span class="card-title" data-i18n="v05_title">v0.5.0 — XeSS FG, Shadows &amp; Memory</span>
                 </div>
-                <span class="mini-tag">NEW</span>
+                <span class="mini-tag">v0.5</span>
               </div>
 
               <div class="setting-row">
@@ -1300,7 +1483,7 @@
           <img src="/assets/logo.png" alt="Legion" />
           <div style="flex:1;">
             <div style="font-family:'LegionHeading',sans-serif; font-size:24px; color:#fff;">
-              LEGION <span style="color:var(--pink);">v0.6.0</span>
+              LEGION <span style="color:var(--pink);">v0.7.0</span>
             </div>
             <div style="color:var(--fg-2); font-size:12.5px; margin-top:3px;" data-i18n="about_desc">
               Forked from VODKA v0.9.1 and maintained by FelpX under GNU GPL-3.0-or-later. Legion contains no copyrighted game files, saves, or shader caches.
@@ -1393,22 +1576,36 @@ const I18N = {
   en: {
     nav_home: 'Home', nav_graphics: 'Graphics', nav_tuning: 'Legion Tuning', nav_logs: 'Logs & Tools', nav_about: 'About',
     hero_eyebrow: 'RUNTIME · BASE VODKA v0.9.1',
-    hero_desc: 'Windows x64 PC runtime with D3D12 Agility SDK, DLSS / XeSS / FSR upscalers, Raw Reflections, FIFO driving streaming, and 12 reversible Legion CPU & anti-hitch optimizations.',
+    hero_desc: 'Windows x64 PC runtime with D3D12 Agility SDK, DLSS / XeSS / FSR upscalers, Raw Reflections, GPU-only Fidelity Presets, and 16 reversible Legion optimizations.',
     game_cfg_title: 'Game Configuration', game_dir_lbl: 'Game Directory',
     game_dir_sub: 'Folder containing game_scarlett_master.exe (kept 100% read-only).', browse: 'Browse',
     console_lbl: 'Console Profile', console_sub: 'Defines the emulated Xbox profile and VRAM budget.',
     series_s_sub: 'Lighter profile (6–12 GB VRAM)', series_x_sub: 'Full profile (16 GB+ VRAM)',
     skip_lbl: 'Skip Intro', skip_desc: 'Skips intro videos and boots straight into the game.',
     sys_title: 'System Status', btn_runtimes: 'Install / Update Runtimes', btn_nv: 'NVIDIA Shader Heap (Admin)',
-    gfx_page_title: 'Graphics', gfx_page_sub: 'Adjust video output, upscaling, frame generation, and in-game HUD identity.',
+    gfx_page_title: 'Graphics', gfx_page_sub: 'Adjust video output, upscaling, frame generation, and GPU-only visual fidelity.',
     gfx_safe_tag: 'Non-destructive settings.ini merge', display_title: 'Display & Output',
+    gp_bal_t: 'Balanced (8 GB)', gp_bal_d: 'Half textures + 16× AF · Console default GI & shadows for 6–8 GB GPUs.',
+    gp_12_t: 'RTX 12 GB Fidelity', gp_12_d: 'Full 100% textures + High RT GI + High shadows/water/POM + 16× AF · Zero extra CPU draw calls.',
+    gp_16_t: 'Ultra (16 GB+)', gp_16_d: 'Full textures + Ultra GI, soft shadows, volumetrics, POM & 1024×512 water reflections.',
+    fid_title: 'Visual Fidelity, Lighting & Reflections (GPU-Only)', fid_badge: '0 EXTRA CPU DRAW CALLS',
+    gi_lbl: 'Global Illumination (RT GI)', gi_desc: 'Ultra traces GI & reflections at full screen resolution (with VODKA LDS fix).',
+    opt_console_def: 'Console Default', opt_high: 'High', opt_gi_ultra: 'Ultra (Full-Res)',
+    gpudet_lbl: 'Shadows, Water, Volumetrics & POM', gpudet_desc: 'Pure GPU shaders (sun/soft shadows, water SSR, fog, POM, skin SSS, mirrors). Keeps CPU cuts intact.',
+    opt_tier_high: 'High (RTX 12 GB)', opt_tier_ultra: 'Ultra (16 GB+)',
+    af_lbl: '16× Anisotropic Filtering', af_desc: 'Keeps asphalt, sidewalks, and distant walls razor-sharp at shallow angles.',
+    fullref_lbl: 'Full-Detail Reflection Grid', fullref_desc: 'Traces reflections on Ultra\'s full grid even when Raw Reflections is off.',
+    texsh_lbl: 'Texture Sharpness (Mip Bias)', texsh_desc: 'Sharp preserves fine detail under DLSS; Soft reduces shimmering on fences.',
+    colf_lbl: 'Yellow Cast Filter', colf_desc: 'Reduces warm/yellow tint live for cleaner, more natural colors.',
+    rain_lbl: 'Free-Roam Rain Fix', rain_desc: 'Restores missing rain and wet reflective roads during free roam.',
+    dof_lbl: 'Depth of Field', dof_desc: 'Turn off for razor-sharp distant scenery (keep on for official cutscene look).',
+    opt_tex_high: 'High (100% Full / 12 GB+)', opt_tex_med: 'Medium (Half / 8 GB)', opt_tex_low: 'Low (Quarter / 6 GB)',
     res_lbl: 'Output Resolution', res_desc: 'Final game rendering output resolution.',
     dmode_lbl: 'Display Mode', dmode_desc: 'Windowed, borderless, or exclusive fullscreen.',
     opt_borderless: 'Borderless Fullscreen', opt_fullscreen: 'Fullscreen', opt_windowed: 'Windowed',
     glang_lbl: 'Game Language', glang_desc: 'In-game menus and subtitles (LARP_GAME_LANGUAGE).',
     rt_lbl: 'Hardware Ray Tracing', rt_desc: 'RT reflections & lighting. Requires DXR-capable GPU.',
     tex_lbl: 'Texture Detail', tex_desc: 'Higher detail uses more VRAM (Full ideal for 10–12 GB+).',
-    opt_tex_high: 'High (Default / Full)', opt_tex_med: 'Medium (-1 Level / 8 GB)', opt_tex_low: 'Low (-2 Levels / 6 GB)',
     mblur_lbl: 'Motion Blur', mblur_desc: 'Softens fast camera motion.',
     fp_lbl: 'First-Person Camera', fp_desc: 'Enables experimental first-person view mode.',
     upscale_title: 'Upscaling & Frame Generation', badge_rec: 'Recommended',
@@ -1424,6 +1621,11 @@ const I18N = {
     hud_title: 'HUD Theme (F9 / F10)', hud_desc: 'Color identity of the in-game overlay.',
     tun_page_title: 'Legion Tuning', tun_page_sub: 'All exclusive Legion & VODKA v0.9.1 optimizations — 100% reversible for clean A/B testing.',
     preset_legion: 'Legion Recommended (All ON)', preset_vodka: 'Pure VODKA v0.9.1 (A/B)',
+    v07_title: 'v0.7.0 — Legion Original CPU Engine',
+    rawhash_lbl: 'Precomputed Raw-Reflection Hash Cache', rawhash_desc: 'Caches parsed shader hashes once at PSO creation; cuts per-draw hex parsing with Raw Reflections ON.',
+    ownedtls_lbl: '4-Way MRU Region Predecessor Cache', ownedtls_desc: '4-slot MRU TLS cache + exact next_start gap bound cuts RwLock/BTreeMap thrashing across buffers.',
+    shadowmru_lbl: 'True MRU Shadow Cache + Scratch Reuse', shadowmru_desc: 'Promotes hot fed-heap answers to slot 0, evicts LRU tail, and skips redundant zero-fills before reads.',
+    quietv_lbl: 'Quiet Raw-Reflection Verdict Logs', quietv_desc: 'Deduplicates ~76k/hr per-frame verdict disk writes while preserving every fault & 1-min heartbeat.',
     v05_title: 'v0.5.0 — XeSS FG, Shadows & Memory',
     xell_lbl: 'Bypass Blocking XeLL Sleep', xell_desc: 'Keeps low-latency + 6 markers while cutting XeSS FG present_ms spikes.',
     hyst_lbl: 'XeSS FG 2-Frame Hysteresis', hyst_desc: 'Waits 2 consecutive valid frames before re-enabling FG after menus.',
@@ -1471,22 +1673,36 @@ const I18N = {
   pt: {
     nav_home: 'Início', nav_graphics: 'Gráficos', nav_tuning: 'Ajustes Legion', nav_logs: 'Logs e Ferramentas', nav_about: 'Sobre',
     hero_eyebrow: 'RUNTIME · BASE VODKA v0.9.1',
-    hero_desc: 'Runtime para execução do jogo no PC com D3D12 Agility SDK, upscalers DLSS / XeSS / FSR, Raw Reflections, streaming FIFO dirigindo e 12 otimizações exclusivas Legion.',
+    hero_desc: 'Runtime para execução do jogo no PC com D3D12 Agility SDK, upscalers DLSS / XeSS / FSR, Raw Reflections, Presets de Fidelidade GPU-only e 16 otimizações exclusivas Legion.',
     game_cfg_title: 'Configuração do jogo', game_dir_lbl: 'Pasta do jogo',
     game_dir_sub: 'Diretório onde o game_scarlett_master.exe está instalado (somente leitura).', browse: 'Selecionar',
     console_lbl: 'Perfil de console', console_sub: 'Define o perfil de console emulado e o orçamento de VRAM.',
     series_s_sub: 'Perfil leve (6–12 GB VRAM)', series_x_sub: 'Perfil completo (16 GB+ VRAM)',
     skip_lbl: 'Pular Introdução', skip_desc: 'Ignora os vídeos de abertura ao iniciar o jogo.',
     sys_title: 'Status do sistema', btn_runtimes: 'Baixar / Atualizar Runtimes', btn_nv: 'NVIDIA Shader Heap (Admin)',
-    gfx_page_title: 'Gráficos', gfx_page_sub: 'Ajuste a saída de vídeo, o upscaling, a geração de quadros e a aparência da HUD.',
+    gfx_page_title: 'Gráficos', gfx_page_sub: 'Ajuste saída de vídeo, upscaling, geração de quadros e fidelidade visual GPU-only.',
     gfx_safe_tag: 'Merge seguro no settings.ini', display_title: 'Tela e saída',
+    gp_bal_t: 'Equilibrado (8 GB)', gp_bal_d: 'Texturas Half + 16× AF · GI e sombras no padrão console para GPUs de 6–8 GB.',
+    gp_12_t: 'Fidelidade RTX 12 GB', gp_12_d: 'Texturas 100% Full + RT GI Alto + Sombras/Água/POM Alto + 16× AF · Zero peso extra na CPU.',
+    gp_16_t: 'Ultra (16 GB+)', gp_16_d: 'Texturas Full + GI Ultra, sombras suaves, névoa, POM Ultra e reflexos na água 1024×512.',
+    fid_title: 'Fidelidade Visual, Iluminação e Reflexos (GPU-Only)', fid_badge: '0 DRAW CALLS EXTRAS NA CPU',
+    gi_lbl: 'Iluminação Global (RT GI)', gi_desc: 'Ultra traça GI e reflexos na resolução total da tela (com patch LDS da VODKA).',
+    opt_console_def: 'Padrão do Console', opt_high: 'Alto', opt_gi_ultra: 'Ultra (Full-Res)',
+    gpudet_lbl: 'Sombras, Água, Névoa e POM', gpudet_desc: 'Shaders 100% GPU (sombras suaves, água SSR, volumetria, relevo POM, pele SSS, espelhos). Mantém cortes de CPU.',
+    opt_tier_high: 'Alto (RTX 12 GB)', opt_tier_ultra: 'Ultra (16 GB+)',
+    af_lbl: 'Filtro Anisotrópico 16×', af_desc: 'Mantém asfalto, calçadas e muros nítidos em ângulos rasos (custo quase zero).',
+    fullref_lbl: 'Grade Completa de Reflexos', fullref_desc: 'Traça reflexos na grade Ultra completa mesmo com Raw Reflections desligado.',
+    texsh_lbl: 'Nitidez de Texturas (Mip Bias)', texsh_desc: 'Sharp mantém microdetalhes com DLSS; Soft reduz cintilação em grades.',
+    colf_lbl: 'Filtro de Tom Amarelado', colf_desc: 'Reduz o filtro amarelado em tempo real para cores mais naturais.',
+    rain_lbl: 'Correção de Chuva (Mundo Livre)', rain_desc: 'Restaura chuva e pistas molhadas reflexivas no modo livre.',
+    dof_lbl: 'Profundidade de Campo (DoF)', dof_desc: 'Desligue para horizonte ultra-nítido (ligado mantém o visual oficial de cutscenes).',
+    opt_tex_high: 'Alto (100% Full / 12 GB+)', opt_tex_med: 'Médio (Half / 8 GB)', opt_tex_low: 'Baixo (Quarter / 6 GB)',
     res_lbl: 'Resolução de saída', res_desc: 'Resolução de renderização final do jogo.',
     dmode_lbl: 'Modo de tela', dmode_desc: 'Janela, sem bordas ou tela cheia.',
     opt_borderless: 'Tela cheia sem bordas', opt_fullscreen: 'Tela cheia', opt_windowed: 'Janela',
     glang_lbl: 'Idioma do jogo', glang_desc: 'Idioma de textos e legendas (LARP_GAME_LANGUAGE).',
     rt_lbl: 'Ray Tracing em hardware', rt_desc: 'Reflexos e iluminação via RT. Exige GPU compatível.',
     tex_lbl: 'Detalhe das texturas', tex_desc: 'Mais detalhe consome mais VRAM (Alto ideal p/ 10–12 GB+).',
-    opt_tex_high: 'Alto (Padrão / Full)', opt_tex_med: 'Médio (-1 nível / 8 GB)', opt_tex_low: 'Baixo (-2 níveis / 6 GB)',
     mblur_lbl: 'Desfoque de movimento', mblur_desc: 'Suaviza o movimento rápido da câmera.',
     fp_lbl: 'Câmera em 1ª Pessoa', fp_desc: 'Ativa o modo experimental em primeira pessoa.',
     upscale_title: 'Upscaling e Frame Generation', badge_rec: 'Recomendado',
@@ -1502,6 +1718,11 @@ const I18N = {
     hud_title: 'Tema da HUD (F9 / F10)', hud_desc: 'Identidade de cores do overlay no jogo.',
     tun_page_title: 'Ajustes Legion', tun_page_sub: 'Otimizações exclusivas Legion + VODKA v0.9.1 — 100% reversíveis para testes A/B.',
     preset_legion: 'Legion Recomendado (Tudo ON)', preset_vodka: 'VODKA v0.9.1 Puro (A/B)',
+    v07_title: 'v0.7.0 — Motor CPU Original Legion',
+    rawhash_lbl: 'Cache Pré-Calculado de Hash (Raw Reflections)', rawhash_desc: 'Calcula hashes de shaders uma única vez ao criar o PSO; elimina bilhões de parses com Raw Reflections ON.',
+    ownedtls_lbl: 'Cache TLS MRU 4-Vias (Regiões OWNED)', ownedtls_desc: 'Cache MRU de 4 slots + limite exato de lacuna reduz locks e buscas em BTreeMap entre buffers.',
+    shadowmru_lbl: 'Cache MRU Real em Shadow + Reuso de Scratch', shadowmru_desc: 'Promove buffers quentes ao slot 0, remove o menos usado e pula zero-fills redundantes antes da leitura.',
+    quietv_lbl: 'Reduzir Spam de Logs (Raw Reflections)', quietv_desc: 'Deduplica ~76 mil escritas/h no play.log mantendo alertas de falha e heartbeat a cada 1 min.',
     v05_title: 'v0.5.0 — XeSS FG, Sombras e Memória',
     xell_lbl: 'Pular xellSleep Bloqueante', xell_desc: 'Mantém baixa latência + 6 marcadores e elimina picos de present_ms no XeSS FG.',
     hyst_lbl: 'Histerese de 2 Frames no XeSS FG', hyst_desc: 'Aguarda 2 frames válidos consecutivos antes de religar o FG após menus.',
@@ -1554,6 +1775,8 @@ let selectedConsole = 'series-s';
 let selectedRr = 'off';
 let selectedFg = '2x';
 let selectedReflex = 'boost';
+let selectedTexSharp = 'sharp';
+let selectedColorFilter = '0%';
 
 function send(obj) {
   if (window.ipc) window.ipc.postMessage(JSON.stringify(obj));
@@ -1638,6 +1861,14 @@ function readFormConfig() {
     raw_reflections: selectedRr === 'raw',
     reflex: selectedReflex,
     texture_detail: val('cfg_texture_detail'),
+    texture_sharpness: selectedTexSharp,
+    anisotropic_filtering: chk('cfg_anisotropic_filtering'),
+    full_reflections: chk('cfg_full_reflections'),
+    color_filter: selectedColorFilter,
+    rain_fix: chk('cfg_rain_fix'),
+    depth_of_field: chk('cfg_depth_of_field'),
+    gi_quality: val('cfg_gi_quality'),
+    gpu_detail_tier: val('cfg_gpu_detail_tier'),
     motion_blur: chk('cfg_motion_blur') ? 'default' : 'off',
     first_person: chk('cfg_first_person') ? 'on' : 'off',
     overlay_theme: activeTheme,
@@ -1656,6 +1887,11 @@ function readFormConfig() {
     legion_xell_sleep_off: chk('cfg_legion_xell_sleep_off'),
     legion_xefg_hysteresis: chk('cfg_legion_xefg_hysteresis'),
     legion_d16_bias: chk('cfg_legion_d16_bias'),
+    legion_raw_hash_cache: chk('cfg_legion_raw_hash_cache'),
+    legion_owned_tls_cache: chk('cfg_legion_owned_tls_cache'),
+    legion_shadow_mru: chk('cfg_legion_shadow_mru'),
+    legion_quiet_verdict: chk('cfg_legion_quiet_verdict'),
+    hitch_threshold_ms: '120',
     large_pages: chk('cfg_large_pages'),
     kept_mips_mb: val('cfg_kept_mips_mb'),
     adaptive_mip_limits: true,
@@ -1693,7 +1929,18 @@ function populateForm(cfg) {
   selectedReflex = ['off', 'on', 'boost'].includes(cfg.reflex) ? cfg.reflex : 'boost';
   setSeg('segReflex', selectedReflex);
 
-  setVal('cfg_texture_detail', cfg.texture_detail);
+  setVal('cfg_texture_detail', cfg.texture_detail === 'default' ? 'full' : (cfg.texture_detail || 'full'));
+  selectedTexSharp = ['sharp', 'soft', 'off'].includes(cfg.texture_sharpness) ? cfg.texture_sharpness : 'sharp';
+  setSeg('segTexSharp', selectedTexSharp);
+  setChk('cfg_anisotropic_filtering', cfg.anisotropic_filtering !== false);
+  setChk('cfg_full_reflections', cfg.full_reflections !== false);
+  selectedColorFilter = ['0%', '25%', '50%', '75%', '100%'].includes(cfg.color_filter) ? cfg.color_filter : '0%';
+  setSeg('segColorFilter', selectedColorFilter);
+  setChk('cfg_rain_fix', cfg.rain_fix !== false);
+  setChk('cfg_depth_of_field', cfg.depth_of_field !== false);
+  setVal('cfg_gi_quality', cfg.gi_quality || 'default');
+  setVal('cfg_gpu_detail_tier', cfg.gpu_detail_tier || 'default');
+  syncGfxPresetHighlight();
   setChk('cfg_motion_blur', cfg.motion_blur && cfg.motion_blur !== 'off');
   setChk('cfg_first_person', cfg.first_person === 'on' || cfg.first_person === '1' || cfg.first_person === 'true');
 
@@ -1711,6 +1958,10 @@ function populateForm(cfg) {
   setChk('cfg_legion_xell_sleep_off', cfg.legion_xell_sleep_off);
   setChk('cfg_legion_xefg_hysteresis', cfg.legion_xefg_hysteresis);
   setChk('cfg_legion_d16_bias', cfg.legion_d16_bias);
+  setChk('cfg_legion_raw_hash_cache', cfg.legion_raw_hash_cache !== false);
+  setChk('cfg_legion_owned_tls_cache', cfg.legion_owned_tls_cache !== false);
+  setChk('cfg_legion_shadow_mru', cfg.legion_shadow_mru !== false);
+  setChk('cfg_legion_quiet_verdict', cfg.legion_quiet_verdict !== false);
   setChk('cfg_large_pages', cfg.large_pages);
   setVal('cfg_kept_mips_mb', cfg.kept_mips_mb);
   setChk('cfg_frame_pacing', cfg.frame_pacing);
@@ -1938,6 +2189,65 @@ document.querySelectorAll('#segFg .seg-btn').forEach(b => {
 document.querySelectorAll('#segReflex .seg-btn').forEach(b => {
   b.addEventListener('click', () => { selectedReflex = b.dataset.val; setSeg('segReflex', selectedReflex); updateFooter(); });
 });
+document.querySelectorAll('#segTexSharp .seg-btn').forEach(b => {
+  b.addEventListener('click', () => { selectedTexSharp = b.dataset.val; setSeg('segTexSharp', selectedTexSharp); syncGfxPresetHighlight(); });
+});
+document.querySelectorAll('#segColorFilter .seg-btn').forEach(b => {
+  b.addEventListener('click', () => { selectedColorFilter = b.dataset.val; setSeg('segColorFilter', selectedColorFilter); syncGfxPresetHighlight(); });
+});
+
+function syncGfxPresetHighlight() {
+  const tex = document.getElementById('cfg_texture_detail').value;
+  const gi = document.getElementById('cfg_gi_quality').value;
+  const tier = document.getElementById('cfg_gpu_detail_tier').value;
+  let active = '';
+  if (tex === '1 level down' && gi === 'default' && tier === 'default') active = 'balanced';
+  else if (tex === 'full' && gi === 'high' && tier === 'high') active = 'rtx12gb';
+  else if (tex === 'full' && gi === 'ultra' && tier === 'ultra') active = 'ultra16gb';
+  document.querySelectorAll('.preset-card').forEach(c => c.classList.toggle('active', c.dataset.gfxPreset === active));
+}
+
+function applyGfxPreset(name) {
+  const setVal = (id, v) => { document.getElementById(id).value = v; };
+  const setChk = (id, v) => { document.getElementById(id).checked = v; };
+  if (name === 'balanced') {
+    setVal('cfg_texture_detail', '1 level down');
+    setChk('cfg_anisotropic_filtering', true);
+    setChk('cfg_full_reflections', false);
+    selectedTexSharp = 'sharp'; setSeg('segTexSharp', 'sharp');
+    selectedColorFilter = '0%'; setSeg('segColorFilter', '0%');
+    setChk('cfg_rain_fix', true);
+    setChk('cfg_depth_of_field', true);
+    setVal('cfg_gi_quality', 'default');
+    setVal('cfg_gpu_detail_tier', 'default');
+  } else if (name === 'rtx12gb') {
+    setVal('cfg_texture_detail', 'full');
+    setChk('cfg_anisotropic_filtering', true);
+    setChk('cfg_full_reflections', true);
+    selectedTexSharp = 'sharp'; setSeg('segTexSharp', 'sharp');
+    selectedColorFilter = '25%'; setSeg('segColorFilter', '25%');
+    setChk('cfg_rain_fix', true);
+    setChk('cfg_depth_of_field', true);
+    setVal('cfg_gi_quality', 'high');
+    setVal('cfg_gpu_detail_tier', 'high');
+  } else if (name === 'ultra16gb') {
+    setVal('cfg_texture_detail', 'full');
+    setChk('cfg_anisotropic_filtering', true);
+    setChk('cfg_full_reflections', true);
+    selectedTexSharp = 'sharp'; setSeg('segTexSharp', 'sharp');
+    selectedColorFilter = '25%'; setSeg('segColorFilter', '25%');
+    setChk('cfg_rain_fix', true);
+    setChk('cfg_depth_of_field', true);
+    setVal('cfg_gi_quality', 'ultra');
+    setVal('cfg_gpu_detail_tier', 'ultra');
+  }
+  syncGfxPresetHighlight();
+  updateFooter();
+  send({ cmd: 'saveConfig', config: readFormConfig() });
+}
+document.querySelectorAll('.preset-card').forEach(c => {
+  c.addEventListener('click', () => applyGfxPreset(c.dataset.gfxPreset));
+});
 
 // HUD Theme cards
 document.querySelectorAll('.theme-card').forEach(card => {
@@ -1949,13 +2259,14 @@ document.querySelectorAll('.theme-card').forEach(card => {
 
 // Live footer updates
 document.querySelectorAll('select, input').forEach(el => {
-  el.addEventListener('change', updateFooter);
+  el.addEventListener('change', () => { updateFooter(); syncGfxPresetHighlight(); });
 });
 
 // Tuning Presets
 document.getElementById('btnPresetLegion').onclick = () => {
   ['cfg_legion_async_saves','cfg_legion_hires_sleep','cfg_legion_card_heap_ahead','cfg_legion_empty_list_fast',
    'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias',
+   'cfg_legion_raw_hash_cache','cfg_legion_owned_tls_cache','cfg_legion_shadow_mru','cfg_legion_quiet_verdict',
    'cfg_frame_pacing','cfg_dstorage_fifo','cfg_script_guard']
     .forEach(id => document.getElementById(id).checked = true);
   document.getElementById('cfg_legion_low_ram_mb').value = '1024';
@@ -1965,7 +2276,8 @@ document.getElementById('btnPresetLegion').onclick = () => {
 };
 document.getElementById('btnPresetVodka').onclick = () => {
   ['cfg_legion_async_saves','cfg_legion_hires_sleep','cfg_legion_card_heap_ahead','cfg_legion_empty_list_fast',
-   'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias','cfg_large_pages']
+   'cfg_legion_frame_breakdown','cfg_legion_xell_sleep_off','cfg_legion_xefg_hysteresis','cfg_legion_d16_bias',
+   'cfg_legion_raw_hash_cache','cfg_legion_owned_tls_cache','cfg_legion_shadow_mru','cfg_legion_quiet_verdict','cfg_large_pages']
     .forEach(id => document.getElementById(id).checked = false);
   ['cfg_frame_pacing','cfg_dstorage_fifo','cfg_script_guard'].forEach(id => document.getElementById(id).checked = true);
   document.getElementById('cfg_legion_low_ram_mb').value = 'off';

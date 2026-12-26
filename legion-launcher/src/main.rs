@@ -491,7 +491,7 @@ fn handle_ipc(raw: String, state: Arc<AppState>, proxy: EventLoopProxy<UserEvent
                     }
                     let full = build_full_state(&state);
                     push_event_js(&proxy, "state", &full);
-                    push_toast(&proxy, "ok", "Legion v0.6.0 launched!");
+                    push_toast(&proxy, "ok", "Legion v0.7.0 launched!");
 
                     let st = Arc::clone(&state);
                     let pr = proxy.clone();
@@ -603,7 +603,7 @@ fn main() {
     let proxy = event_loop.create_proxy();
 
     let mut wb = WindowBuilder::new()
-        .with_title("LEGION v0.6.0")
+        .with_title("LEGION v0.7.0")
         .with_decorations(false)
         .with_inner_size(LogicalSize::new(1180.0, 760.0))
         .with_min_inner_size(LogicalSize::new(980.0, 660.0))

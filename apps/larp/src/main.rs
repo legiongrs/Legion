@@ -80,12 +80,12 @@ fn tune_allocator() {
 #[used]
 static BUILD_ID: &str = concat!("LEGION-BUILD-ID:", env!("LEGION_BUILD_ID"), ";");
 
-const LEGION_VERSION: &str = "0.6.0";
+const LEGION_VERSION: &str = "0.7.0";
 
 #[derive(Parser)]
 #[command(
     name = "legion",
-    version = "0.6.0 (base VODKA 0.9.1)",
+    version = "0.7.0 (base VODKA 0.9.1)",
     about = "Legion - Custom Xbox Series runtime on Windows (based on VODKA / LarpCity, GPL-3.0)"
 )]
 struct Cli {
@@ -382,7 +382,7 @@ fn log_large_pages_status() {
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
-    larp_gpu::overlay::set_version(concat!("0.6.0 · ", env!("LEGION_TARGET_CPU")));
+    larp_gpu::overlay::set_version(concat!("0.7.0 · ", env!("LEGION_TARGET_CPU")));
     larp_core::logging::init();
     #[cfg(windows)]
     apply_process_priority();

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--or--later-ff1493.svg" alt="License: GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Version-v0.6.0-ff1493.svg" alt="Version: v0.6.0" />
+  <img src="https://img.shields.io/badge/Version-v0.7.0-ff1493.svg" alt="Version: v0.7.0" />
   <img src="https://img.shields.io/badge/Base-VODKA%20v0.9.1-2ee6c5.svg" alt="Base: VODKA v0.9.1" />
   <img src="https://img.shields.io/badge/Platform-Windows%20x64%20(D3D12)-0b0a0c.svg" alt="Platform: Windows x64" />
 </p>
@@ -20,17 +20,21 @@
 
 > **Legal Notice:** Legion is an open-source runtime translation layer. It does **not** include any game files, copyrighted assets, saves, or shader caches. You must provide your own legally obtained game directory.
 
-## What's New in Legion (`v0.6.0`)
+## What's New in Legion (`v0.7.0`)
 
-Rebased directly onto **VODKA v0.9.1** (`264` files upgraded with **0 NVIDIA shader-cache invalidation**) — inheriting **Raw Reflections (`LARP_RR_RAW` + DLSS Ray Reconstruction)**, **FIFO DirectStorage driving streaming & worker shield** (`-30%` late textures downtown, `+6.2%` highway FPS), **GPU snapshot batching** (`#5258`, lower CPU `PrepMs`), **graduated 16 GB RAM protection** (`ram.rs`), **road headlight ring fix** (`d4f7cbbbf181e452`), **local-shadow 8×8 dark tile fix** (`#1601`), **auto-restored Draw Distance / LOD on load**, **2 story-mission script crash guards** (`LARP_SCRIPT_GUARD`), **Smooth Frame Pacing**, and **16× Anisotropic Filtering** — Legion adds **12 opt-in runtime optimizations**, an upgraded **`LegionLauncher.exe` v0.6.0** control panel with custom OLED chamfered neon `L` icon, and native CPU/PGO build tooling.
+Built on **VODKA v0.9.1** with **0 shader-cache invalidation**, **`Legion v0.7.0`** introduces **4 original profile-guided CPU & I/O optimizations** derived directly from real `16.93T`-count gameplay profiles (`legion.profdata`) plus **GPU-only Visual Fidelity Presets** in **`LegionLauncher.exe` v0.7.0** (raising textures to 100% Full, High/Ultra RT GI, soft shadows, water SSR, volumetrics, POM, 16× AF, color filter, and free-roam rain fix with **zero extra CPU draw calls**).
 
 ### Exclusive Runtime Flags (`LEGION_*`)
 
-Every Legion feature is reversible via environment variable for clean A/B testing (enabled by default in `launch-legion.ps1`):
+Every Legion feature is reversible via environment variable for clean A/B testing (enabled by default in `LegionLauncher.exe` and `launch-legion.ps1`):
 
 | Variable | Default in Launcher | Unset Behavior | What It Does |
 |---|---|---|---|
-| `LEGION_XELL_SLEEP` | `off` | `on` (upstream) | *(New in v0.5.0)* Bypasses blocking `xellSleep` calls while preserving `xellSetSleepMode(bLowLatencyMode=1)` and all 6 XeLL frame markers, cutting `present_ms` spikes and frame-pacing stutters in XeSS Frame Generation (credit: TEQUILA). |
+| `LEGION_RAW_HASH_CACHE` | `on` | `off` (upstream) | *(New in v0.7.0)* Precomputes parsed `u64` shader hashes and static Raw-Reflection predicates (`role_candidate`, `watched_candidate`, `trace_stages`) once at `HostPipeline::new()`, eliminating ~43B per-draw/dispatch/ExecuteIndirect hex-string parses when Raw Reflections is active. |
+| `LEGION_OWNED_TLS_CACHE` | `on` | `off` (upstream) | *(New in v0.7.0)* Upgrades `regions::OWNED`'s thread-local predecessor cache from 1-slot to a 4-way MRU cache with exact `next_start` gap upper bounds, eliminating `RwLock`/`BTreeMap` thrashing on alternating multi-buffer queries. |
+| `LEGION_SHADOW_MRU` | `on` | `off` (upstream) | *(New in v0.7.0)* Upgrades `shadow::KEPT_ANSWERS` from FIFO to true MRU promotion + LRU tail eviction and skips redundant `title` scratch zero-fills immediately overwritten by `read_into`. |
+| `LEGION_QUIET_VERDICT` | `on` | `off` (upstream) | *(New in v0.7.0)* Deduplicates ~76k/hr per-frame healthy `LARP_RR_RAW_STAMP_VERDICT` disk writes (logging every fault/mismatch immediately + a 1,800-frame heartbeat), shrinking `logs/play.log` by **~10–13×** alongside `LARP_HITCH_MS=120`. |
+| `LEGION_XELL_SLEEP` | `off` | `on` (upstream) | *(v0.5.0)* Bypasses blocking `xellSleep` calls while preserving `xellSetSleepMode(bLowLatencyMode=1)` and all 6 XeLL frame markers, cutting `present_ms` spikes and frame-pacing stutters in XeSS Frame Generation (credit: TEQUILA). |
 | `LEGION_XEFG_HYSTERESIS` | `on` | `off` (upstream) | *(New in v0.5.0)* Requires 2 consecutive valid tagged frames before re-enabling XeSS FG after pause/menu transitions and orders `xefgSwapChainSetEnabled(true)` ahead of resource/constant tagging on resume (credit: TEQUILA / Hyperport). |
 | `LEGION_D16_BIAS` | `on` | `off` (upstream) | *(New in v0.5.0)* Scales `DepthBias` by `256×` for Xbox `D16_S8` (`118`) passes hosted as PC 24-bit `D24_UNORM_S8_UINT`, eliminating concentric headlight shadow ripples at night regardless of PSO subobject order (credit: Beer / larp-more-better v0.8.1). |
 | `MIMALLOC_ALLOW_LARGE_OS_PAGES` | `1` | `0` | *(New in v0.5.0)* Probes Win32 `SeLockMemoryPrivilege` at startup and uses 2 MiB OS Large Pages for `mimalloc` when granted, falling back seamlessly to 4 KiB pages otherwise. Optional one-click setup script included (`enable-large-pages-admin.cmd`, credit: larp-more-better v0.8.1). |
@@ -44,7 +48,7 @@ Every Legion feature is reversible via environment variable for clean A/B testin
 | `LEGION_PRIORITY` | `above_normal` | unchanged | Sets the Win32 process priority class (`normal`, `above_normal`, `high`) at startup to reduce background app interference without starving OS audio or GPU drivers. |
 
 ### Visual, Launcher & HUD Identity
-- **Exclusive Control Panel (`LegionLauncher.exe`):** Standalone native Windows GUI built in pure Rust + Edge WebView2 (`legion-launcher/`) with OLED graphite `#0b0a0c`, neon `#ff1493`, cyan-mint `#2ee6c5`, live **EN / PT-BR** switcher, 4 tabs (*Play*, *Graphics*, *Legion Tuning*, *Logs & Tools*), automatic runtime installer, non-destructive `settings.ini` editor, 1-click *Legion Recommended* vs *Pure VODKA v0.9.0 A/B* presets, and live `logs/play.log` telemetry.
+- **Exclusive Control Panel (`LegionLauncher.exe` v0.7.0):** Standalone native Windows GUI built in pure Rust + Edge WebView2 (`legion-launcher/`) with OLED graphite `#0b0a0c`, neon `#ff1493`, cyan-mint `#2ee6c5`, live **EN / PT-BR** switcher, 5 tabs (*Home*, *Graphics*, *Legion Tuning*, *Logs & Tools*, *About*), 1-click **GPU-only Visual Fidelity Presets** (*Balanced 8 GB*, *RTX 12 GB Fidelity*, *Ultra 16 GB+*) that preserve CPU LOD cuts, automatic runtime installer, non-destructive `settings.ini` merge, 1-click *Legion Recommended* vs *Pure VODKA v0.9.1 A/B* presets, and live `logs/play.log` telemetry.
 - **Typography:** Hybrid **Barlow Condensed** (headers/FPS/tabs) + **Barlow Medium** (body text, SIL OFL) with fixed tabular digit advance widths so FPS counters never jitter horizontally.
 - **Themes:** Native **`legion`** (OLED graphite `#0b0a0c` + neon `#ff1493` + cyan-mint `#2ee6c5`) and **`legion-wine`** (`#10050b` + `#ffffff` + `#ff1493`), selectable in `LegionLauncher.exe` or via `LARP_OVERLAY_THEME`.
 - **Overlay:** Chamfered octagon `L` emblem, `3 px` neon top accent bar on `F9` / `F10` / notices, `4 px` tactical corners, and custom high-res Windows icon (`legion.ico`).
@@ -54,7 +58,7 @@ Every Legion feature is reversible via environment variable for clean A/B testin
 ## Quick Start
 
 ### Option A — Portable Release (Recommended, 2 Clicks)
-1. Download **`Legion-v0.6.0-windows-x86_64-v3.zip`** from the **[GitHub Releases](https://github.com/legiongrs/Legion/releases/latest)** page (universal `x86-64-v3` + Fat LTO build — compatible with Intel 4th-gen+ and AMD Ryzen CPUs).
+1. Download **`Legion-v0.7.0-windows-x86_64-v3.zip`** from the **[GitHub Releases](https://github.com/legiongrs/Legion/releases/latest)** page (universal `x86-64-v3` + Fat LTO build — compatible with Intel 4th-gen+ and AMD Ryzen CPUs).
 2. Extract to its own clean folder (e.g. `D:\Games\Legion\`) — never inside another build's folder.
 3. Double-click **`LegionLauncher.exe`**:
    - Click **Browse** to select your legally obtained game folder (containing `game_scarlett_master.exe`).
@@ -106,7 +110,8 @@ Measured on **AMD Ryzen 5 4500 (6C/12T, Zen 2) + NVIDIA RTX 3060 12 GB (Driver 6
 | `Legion v0.4.0` **PGO** (`DLSS Quality` + full GPU effects) | `8.3 min` (`n=97`) | `17.9` | `14.0` / `12.6` | `32.1` / `39.1` | `84.9` / `103.6 ms` | `1,578.8 ms` | `0` / `0` |
 | `Legion v0.5.0` **no PGO** (Thin LTO, `DLSS Quality` + full GPU effects) | `2h 21m` (`n=188`) | `17.9` (`p90 22.9`) | **`15.7`** / `12.4` | `34.0` / `43.2` | `84.1` / `110.0 ms` | **`125.0 ms`** | `0` / `0` |
 | **`Legion v0.5.0` FINAL PGO** (`17.83T` counts, Fat LTO, `DLSS Quality` + full GPU effects) | `1h 00m` (`n=683`) | `18.1` *(max `26.5`)* | `15.5` / `13.9` | `41.0` / `56.5` *(max `66.9`)* | `66.6` / `86.6 ms` | `97.9 ms` *(16× lower!)* | `0` / `0` |
-| **`Legion v0.6.0`** (`VODKA v0.9.1` base, Thin LTO pre-PGO, `DLSS Quality` + **Raw Reflections + RR ON**) | **`2h 47m` (`n=1,637`)** | **`21.4`** *(p10 `19.8`)* | **`18.9` / `17.6`** *(+21.9%!)* | **`39.5` / `44.3`** *(p10 `36.0`)* | **`68.8` / `95.4 ms`** | **`93.1 ms`** *(p50 `18.0 ms`)* | **`0` / `0`** |
+| **`Legion v0.6.0` FINAL PGO** (`VODKA v0.9.1`, Fat LTO + `16.93T` PGO, `DLSS Quality` + **Raw Reflections + RR ON**) | `54.4 min` (`n=617`) | `Prep 8.1 ms` | `Prep 9.3 ms` | **`39.3` / `51.6`** *(max `66.6`)* | `thin_wait 2.3 ms` | `346 ms` *(1 >=200 ms, 0 >=500 ms)* | **`0` / `0`** |
+| **`Legion v0.7.0`** (Thin LTO pre-PGO, **100% Full Textures + High Shadows/Water/POM + 16× AF + Raw + RR + `v0.7` CPU opts**) | **`1h 37m` (`n=688`)** | `thin_wait 1.2 ms` | `thin_wait 0.9 ms` | `33.3` / `42.8` *(GI Ultra)* | `log 3.17 MB (-10×)` | **`193.8 ms`** *(**0 >=200 ms, 0 >=500 ms**!)* | **`0` / `0`** |
 
 - **`XeLL wait` (`LEGION_XELL_SLEEP=off`):** `0.0 ms` across all `666/666` active XeSS FG windows; frames `> 100 ms` dropped **`7×`** (`4.0/min → 0.58/min`), with only **1 hitch `>= 500 ms`** across the entire 1-hour session (`24,347` shader hits / `0` misses).
 
@@ -115,10 +120,10 @@ Measured on **AMD Ryzen 5 4500 (6C/12T, Zen 2) + NVIDIA RTX 3060 12 GB (Driver 6
 ## Running Unit & Integration Tests
 
 ```powershell
+cargo test -p larp-gpu --lib legion_
+cargo test -p larp-gpu --lib rr_raw
 cargo test -p larp-gpu --lib xefg::tests
-cargo test -p larp-gpu --lib legion_d16_s8_depth_bias
 cargo test -p larp-gpu --lib heaps::tests
-cargo test -p larp-gpu --lib legion_opt_in
 cargo test -p larp-hle --lib waits::tests
 cargo test -p larp-hle --lib xgamesave
 cargo test -p larp-overlay --lib

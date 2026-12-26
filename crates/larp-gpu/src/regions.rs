@@ -347,8 +347,41 @@ struct Predecessor {
     owner: Owner,
 }
 
+/// `LEGION_OWNED_TLS_CACHE`: upgrades the thread-local `OWNED` predecessor cache
+/// from 1-slot to a 4-way MRU cache and stores the exact `next_start` gap upper
+/// bound so alternating multi-buffer queries hit TLS without taking `OWNED.read()`.
+fn parse_owned_tls_cache(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+#[inline]
+fn owned_tls_cache_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_owned_tls_cache(std::env::var("LEGION_OWNED_TLS_CACHE").ok().as_deref());
+        if on {
+            tracing::info!(
+                ways = OWNED_CACHE_WAYS,
+                "legion: 4-way MRU OWNED predecessor TLS cache + exact gap bound enabled (LEGION_OWNED_TLS_CACHE=on)"
+            );
+        }
+        on
+    })
+}
+
+const OWNED_CACHE_WAYS: usize = 4;
+type OwnedCache = [std::cell::Cell<Option<Predecessor>>; OWNED_CACHE_WAYS];
+
 thread_local! {
     static LAST_OWNED: std::cell::Cell<Option<Predecessor>> = const { std::cell::Cell::new(None) };
+    static LAST_OWNED_MRU: OwnedCache = const {
+        [
+            std::cell::Cell::new(None),
+            std::cell::Cell::new(None),
+            std::cell::Cell::new(None),
+            std::cell::Cell::new(None),
+        ]
+    };
 }
 
 struct OwnedIndex {
@@ -377,10 +410,72 @@ impl OwnedIndex {
         // Only the process-wide table shares this TLS slot. Independent
         // indexes can have the same generation, even at a reused address.
         if std::ptr::eq(self, &OWNED) {
-            LAST_OWNED.with(|last| self.predecessor_with(seq, end, last))
+            if owned_tls_cache_enabled() {
+                LAST_OWNED_MRU.with(|cache| self.predecessor_with_mru(seq, end, cache))
+            } else {
+                LAST_OWNED.with(|last| self.predecessor_with(seq, end, last))
+            }
+        } else if owned_tls_cache_enabled() {
+            let local: OwnedCache = Default::default();
+            self.predecessor_with_mru(seq, end, &local)
         } else {
             self.predecessor_with(seq, end, &std::cell::Cell::new(None))
         }
+    }
+
+    #[inline]
+    fn predecessor_with_mru(&self, seq: u64, end: usize, cache: &OwnedCache) -> Option<Predecessor> {
+        // Hot O(1) slot-0 check avoids touching the remaining ways on steady hits.
+        if let Some(p) = cache[0].get() {
+            if p.seq == seq {
+                if p.start < end && end <= p.through {
+                    return Some(p);
+                }
+                for i in 1..OWNED_CACHE_WAYS {
+                    if let Some(q) = cache[i].get() {
+                        if q.seq == seq && q.start < end && end <= q.through {
+                            for j in (1..=i).rev() {
+                                cache[j].set(cache[j - 1].get());
+                            }
+                            cache[0].set(Some(q));
+                            return Some(q);
+                        }
+                    }
+                }
+            }
+        }
+        let table = self.read();
+        // A writer could have published a non-disjoint table after the
+        // snapshot. Let the original exact lookup handle a changed epoch.
+        if self.fast.seq.load(Relaxed) != seq {
+            return None;
+        }
+        let (&start, &(range_end, owner)) = table.map.range(..end).next_back()?;
+        // In a disjoint map, no key exists in `(start, next_start)`, so this
+        // entry remains the exact predecessor for every `q_end` in `(start, next_start]`.
+        let next_start = table
+            .map
+            .range(end..)
+            .next()
+            .map_or(usize::MAX, |(&s, _)| s);
+        let p = Predecessor {
+            seq,
+            start,
+            end: range_end,
+            through: next_start.max(range_end),
+            owner,
+        };
+        if cache[0].get().is_some_and(|old| old.seq != seq) {
+            for slot in &cache[1..] {
+                slot.set(None);
+            }
+        } else {
+            for j in (1..OWNED_CACHE_WAYS).rev() {
+                cache[j].set(cache[j - 1].get());
+            }
+        }
+        cache[0].set(Some(p));
+        Some(p)
     }
 
     #[inline]
@@ -2784,6 +2879,74 @@ mod tests {
         assert_eq!(one.taken_gap(0x1000, 0x100), Some((0, 0x9000)));
         assert_eq!(one.taken_gap(0xB000, 0x100), Some((0xA000, usize::MAX)));
         assert_eq!(one.taken_gap(0x9500, 0x100), None);
+    }
+
+    #[test]
+    fn legion_owned_tls_mru_4way_and_exact_next_start_gap_invariants() {
+        assert!(!parse_owned_tls_cache(None));
+        assert!(!parse_owned_tls_cache(Some("0")));
+        assert!(!parse_owned_tls_cache(Some("off")));
+        assert!(parse_owned_tls_cache(Some("1")));
+        assert!(parse_owned_tls_cache(Some("on")));
+        assert!(parse_owned_tls_cache(Some("YES")));
+
+        let idx = OwnedIndex::new();
+        {
+            let mut t = idx.write();
+            for i in 0..6usize {
+                let b = 0x10_0000 + i * 0x2_0000;
+                assert!(t.insert_taken(b, b + 0x1_0000));
+            }
+            t.recompute_bounds();
+            idx.fast.publish(&t);
+        }
+        let snap = idx.fast.snapshot().expect("disjoint snapshot");
+        let cache: OwnedCache = Default::default();
+
+        // 1. Exact `next_start` upper bound covers the full gap `(start, next_start]`.
+        let p0 = idx.predecessor_with_mru(snap.seq, 0x10_0100, &cache).unwrap();
+        assert_eq!((p0.start, p0.end, p0.through), (0x10_0000, 0x11_0000, 0x12_0000));
+        // Exact boundary `end == next_start` (`0x12_0000`) is still answered by p0 (exclusive `..end`).
+        let p0_edge = idx.predecessor_with_mru(snap.seq, 0x12_0000, &cache).unwrap();
+        assert_eq!(p0_edge, p0);
+        // `next_start + 1` (`0x12_0001`) moves to the next entry `[0x12_0000, 0x13_0000)`.
+        let p1 = idx.predecessor_with_mru(snap.seq, 0x12_0001, &cache).unwrap();
+        assert_eq!((p1.start, p1.end, p1.through), (0x12_0000, 0x13_0000, 0x14_0000));
+
+        // 2. Last entry extends `through` all the way to `usize::MAX`.
+        let p5 = idx.predecessor_with_mru(snap.seq, 0x1A_5000, &cache).unwrap();
+        assert_eq!((p5.start, p5.end, p5.through), (0x1A_0000, 0x1B_0000, usize::MAX));
+
+        // 3. 4-way MRU holds 4 distinct regions simultaneously and promotes hits to slot 0.
+        let p2 = idx.predecessor_with_mru(snap.seq, 0x14_0500, &cache).unwrap();
+        assert_eq!(cache[0].get().unwrap().start, 0x14_0000);
+        assert_eq!(cache[1].get().unwrap().start, 0x1A_0000);
+        assert_eq!(cache[2].get().unwrap().start, 0x12_0000);
+        assert_eq!(cache[3].get().unwrap().start, 0x10_0000);
+
+        // Accessing p0 (currently in slot 3) promotes it to slot 0 without evicting any of the 4.
+        let hit = idx.predecessor_with_mru(snap.seq, 0x11_8000, &cache).unwrap();
+        assert_eq!(hit, p0);
+        assert_eq!(cache[0].get().unwrap().start, 0x10_0000);
+        assert_eq!(cache[1].get().unwrap().start, 0x14_0000);
+        assert_eq!(cache[2].get().unwrap().start, 0x1A_0000);
+        assert_eq!(cache[3].get().unwrap().start, 0x12_0000);
+
+        // 4. Epoch bump invalidates stale entries and returns exact new boundaries.
+        {
+            let mut t = idx.write();
+            assert!(t.insert_taken(0x11_4000, 0x11_8000));
+            t.recompute_bounds();
+            idx.fast.publish(&t);
+        }
+        let snap2 = idx.fast.snapshot().unwrap();
+        assert_ne!(snap2.seq, snap.seq);
+        let updated = idx.predecessor_with_mru(snap2.seq, 0x11_2000, &cache).unwrap();
+        assert_eq!((updated.start, updated.end, updated.through), (0x10_0000, 0x11_0000, 0x11_4000));
+        assert!(cache[1].get().is_none(), "stale epoch slots are cleared on new epoch");
+        let split = idx.predecessor_with_mru(snap2.seq, 0x11_5000, &cache).unwrap();
+        assert_eq!((split.start, split.end, split.through), (0x11_4000, 0x11_8000, 0x12_0000));
+        let _ = p2;
     }
 
     #[test]

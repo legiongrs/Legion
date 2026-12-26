@@ -1901,6 +1901,45 @@ pub(crate) fn back_line(frames: f64) {
 /// `runs` (scratch) holding the runs to store, as offsets in the stretch
 /// (the bytes are `title`'s); none if nothing differs or title memory is
 /// not there.
+/// `LEGION_SHADOW_MRU`: enables true MRU promotion + LRU tail eviction in
+/// `KEPT_ANSWERS` and skips redundant zero-fills of `title` scratch buffers
+/// immediately overwritten by `read_into`.
+fn parse_shadow_mru(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+#[inline]
+fn shadow_mru_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_shadow_mru(std::env::var("LEGION_SHADOW_MRU").ok().as_deref());
+        if on {
+            tracing::info!(
+                slots = KEPT,
+                "legion: true MRU KEPT_ANSWERS cache + scratch reuse enabled (LEGION_SHADOW_MRU=on)"
+            );
+        }
+        on
+    })
+}
+
+/// Resizes `buf` to `n` bytes for a caller that will immediately overwrite
+/// every byte (e.g. `read_into`). With `LEGION_SHADOW_MRU=on`, skips zeroing
+/// already-initialized prefix bytes; otherwise matches upstream `clear()+resize(n, 0)`.
+#[inline]
+fn reuse_scratch_len(buf: &mut Vec<u8>, n: usize) {
+    if shadow_mru_enabled() {
+        if buf.len() < n {
+            buf.resize(n, 0);
+        } else {
+            buf.truncate(n);
+        }
+    } else {
+        buf.clear();
+        buf.resize(n, 0);
+    }
+}
+
 fn back_piece(
     host: &mut [u8],
     old: &[u8],
@@ -1915,8 +1954,7 @@ fn back_piece(
     let last = last_difference(host, old).unwrap_or(first);
     let n = last + 1 - first;
     let (host, old) = (&mut host[first..=last], &old[first..=last]);
-    title.clear();
-    title.resize(n, 0);
+    reuse_scratch_len(title, n);
     if !read(first, title) {
         return None;
     }
@@ -3454,8 +3492,7 @@ impl Shadow {
         let last = last_difference(now, held).unwrap_or(first);
         let (at, n) = (at + first, last + 1 - first);
         let (now, held) = (&now[first..=last], &mut held[first..=last]);
-        title.clear();
-        title.resize(n, 0);
+        reuse_scratch_len(title, n);
         // Title memory not there: looked at again when the next flight
         // that declared the range lands (the snapshot stays as it is).
         if !crate::host::read_into((start + at) as *const u8, title) {
@@ -4347,8 +4384,7 @@ impl Shadow {
         let last = last_difference(gpu, old).unwrap_or(first);
         let (at, n) = (at + first, last + 1 - first);
         let (gpu, old) = (&gpu[first..=last], &mut old[first..=last]);
-        title.clear();
-        title.resize(n, 0);
+        reuse_scratch_len(title, n);
         let mut written = 0;
         if crate::host::read_into((start + at) as *const u8, title) {
             // As in `copy_back_with`: the card's byte where it is not what
@@ -4417,9 +4453,13 @@ impl Shadow {
                 .filter(|&(a, b)| a < at + n && b > at)
                 .collect()
         };
-        title.clear();
-        title.resize(n, 0);
+        reuse_scratch_len(title, n);
         let mapped = crate::host::read_into((start + at) as *const u8, title);
+        if !mapped && shadow_mru_enabled() {
+            // Preserve zeroed scratch contents on unmapped title memory so
+            // `merge_piece` below matches upstream byte-for-byte.
+            title.fill(0);
+        }
         let mut runs = Vec::new();
         let parts = outside(at, at + n, skip);
         for &(a, b) in &parts {
@@ -4608,36 +4648,76 @@ pub(crate) fn kept_report(frames: f64) {
     );
 }
 
+/// Promotes the first matching entry in `entries` to index `0` (MRU) and
+/// returns a reference to it.
+#[inline]
+fn mru_find_and_promote<T>(entries: &mut [T], pred: impl Fn(&T) -> bool) -> Option<&T> {
+    let idx = entries.iter().position(pred)?;
+    if idx > 0 {
+        entries[..=idx].rotate_right(1);
+    }
+    Some(&entries[0])
+}
+
+/// Inserts `entry` at index `0` (MRU), evicting the LRU tail when at `cap`.
+#[inline]
+fn mru_insert<T>(entries: &mut Vec<T>, entry: T, cap: usize) {
+    if entries.len() >= cap {
+        entries.pop();
+    }
+    entries.insert(0, entry);
+}
+
 /// `f` of the copy a kept answer of the calling thread gives for `[address,
 /// end)`, if one does. Checks slot 0 first so the hottest answer hits in O(1).
 #[inline]
 fn kept<R>(address: u64, end: u64, f: impl FnOnce(&std::rc::Rc<Arc<Shadow>>) -> R) -> Option<R> {
     let opened = OPENED.load(Ordering::Acquire);
-    KEPT_ANSWERS.with_borrow(|(kept, _)| {
-        kept.iter()
-            .find(|k| k.opened == opened && k.from <= address && address < k.until && end <= k.end)
+    if shadow_mru_enabled() {
+        KEPT_ANSWERS.with_borrow_mut(|(kept, _)| {
+            mru_find_and_promote(kept, |k| {
+                k.opened == opened && k.from <= address && address < k.until && end <= k.end
+            })
             .map(|k| f(&k.copy))
-    })
+        })
+    } else {
+        KEPT_ANSWERS.with_borrow(|(kept, _)| {
+            kept.iter()
+                .find(|k| k.opened == opened && k.from <= address && address < k.until && end <= k.end)
+                .map(|k| f(&k.copy))
+        })
+    }
 }
 
 /// Same as [`kept`], returning the full valid span `(from, until, end)` alongside the copy.
 #[inline]
 fn kept_with_span(address: u64, end: u64) -> Option<(Arc<Shadow>, u64, u64, u64)> {
     let opened = OPENED.load(Ordering::Acquire);
-    KEPT_ANSWERS.with_borrow(|(kept, _)| {
-        kept.iter()
-            .find(|k| k.opened == opened && k.from <= address && address < k.until && end <= k.end)
+    if shadow_mru_enabled() {
+        KEPT_ANSWERS.with_borrow_mut(|(kept, _)| {
+            mru_find_and_promote(kept, |k| {
+                k.opened == opened && k.from <= address && address < k.until && end <= k.end
+            })
             .map(|k| (Arc::clone(&k.copy), k.from, k.until, k.end))
-    })
+        })
+    } else {
+        KEPT_ANSWERS.with_borrow(|(kept, _)| {
+            kept.iter()
+                .find(|k| k.opened == opened && k.from <= address && address < k.until && end <= k.end)
+                .map(|k| (Arc::clone(&k.copy), k.from, k.until, k.end))
+        })
+    }
 }
 
 /// The calling thread keeps `answer`, and lets go the answers the table's
 /// change has ended, with their copies; with none ended and no place free,
-/// in the place of the oldest.
+/// evicts the LRU tail (with `LEGION_SHADOW_MRU=on`) or the oldest FIFO slot.
 fn keep(answer: Kept) {
     KEPT_ANSWERS.with_borrow_mut(|(kept, next)| {
         kept.retain(|k| k.opened == answer.opened);
-        if kept.len() < KEPT {
+        if shadow_mru_enabled() {
+            mru_insert(kept, answer, KEPT);
+        } else if kept.len() < KEPT {
             kept.push(answer);
         } else {
             *next %= KEPT;
@@ -9731,5 +9811,46 @@ mod range_bookkeeping_tests {
         list.reserve_exact(most + 1);
         drop(list);
         assert_eq!(Scratch::take(&WATCH_SCRATCH).capacity(), 0);
+    }
+
+    #[test]
+    fn legion_shadow_mru_promotes_hot_entry_and_evicts_lru_tail() {
+        assert!(!parse_shadow_mru(None));
+        assert!(!parse_shadow_mru(Some("0")));
+        assert!(!parse_shadow_mru(Some("off")));
+        assert!(parse_shadow_mru(Some("1")));
+        assert!(parse_shadow_mru(Some("on")));
+        assert!(parse_shadow_mru(Some("YES")));
+
+        let mut cache: Vec<u32> = Vec::new();
+        for id in 0..4u32 {
+            mru_insert(&mut cache, id, 4);
+        }
+        // Newest is slot 0, oldest (LRU) is slot 3.
+        assert_eq!(cache, vec![3, 2, 1, 0]);
+
+        // Accessing the oldest entry (0) promotes it to slot 0, pushing 1 to LRU tail.
+        assert_eq!(mru_find_and_promote(&mut cache, |&x| x == 0), Some(&0));
+        assert_eq!(cache, vec![0, 3, 2, 1]);
+
+        // Inserting a new entry (99) evicts LRU tail (1), NOT the hot entry (0)!
+        mru_insert(&mut cache, 99, 4);
+        assert_eq!(cache, vec![99, 0, 3, 2]);
+        assert!(mru_find_and_promote(&mut cache, |&x| x == 1).is_none());
+        assert_eq!(mru_find_and_promote(&mut cache, |&x| x == 0), Some(&0));
+        assert_eq!(cache, vec![0, 99, 3, 2]);
+
+        // Repeated slot-0 hit preserves order without redundant moves.
+        assert_eq!(mru_find_and_promote(&mut cache, |&x| x == 0), Some(&0));
+        assert_eq!(cache, vec![0, 99, 3, 2]);
+
+        // Safe scratch length sizing preserves allocation and shrinks/grows accurately.
+        let mut scratch = vec![0xAAu8; 64];
+        let ptr = scratch.as_ptr();
+        reuse_scratch_len(&mut scratch, 32);
+        assert_eq!(scratch.len(), 32);
+        assert_eq!(scratch.as_ptr(), ptr);
+        reuse_scratch_len(&mut scratch, 96);
+        assert_eq!(scratch.len(), 96);
     }
 }

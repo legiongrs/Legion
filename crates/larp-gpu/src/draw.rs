@@ -8520,8 +8520,9 @@ impl State {
     }
 
     /// Brings the host list up to date for a non-indexed draw or mesh dispatch,
-    /// returning the resolved pipeline's rectangle mode to avoid a second lookup.
-    fn prepare_for(&mut self, list: &HostList, mesh: bool) -> Option<crate::pipeline::host::RectMode> {
+    /// returning the resolved pipeline's rectangle mode and whether it matches
+    /// the drawn reflection trace stages to avoid a second lookup.
+    fn prepare_for(&mut self, list: &HostList, mesh: bool) -> Option<(crate::pipeline::host::RectMode, bool)> {
         let p = Self::direct_pipeline(self.pipeline as This, mesh)?;
         self.prepare_with(
             list,
@@ -8530,7 +8531,7 @@ impl State {
             #[cfg(feature = "diagnostics")]
             PrepPath::Direct,
         )
-        .then_some(p.rects)
+        .then_some((p.rects, p.raw_cache.trace_stages))
     }
 
     /// Binds a pipeline the caller has already resolved and checked for the
@@ -8845,7 +8846,18 @@ impl State {
         }
         // By host object: a title pipeline released and another made at its
         // address is another host pipeline (the list keeps the old one).
-        let token = if compute && crate::rrraw::armed() { self.raw_bind_token(p) } else { crate::rrraw::state::Token::STOCK };
+        let token = if compute && crate::rrraw::armed() {
+            if !crate::pipeline::host::raw_hash_cache_enabled() || p.raw_cache.role_candidate {
+                self.raw_bind_token(p)
+            } else {
+                if self.raw_binding.is_some() {
+                    self.raw_binding = None;
+                }
+                crate::rrraw::state::Token::STOCK
+            }
+        } else {
+            crate::rrraw::state::Token::STOCK
+        };
         let pso = p.bound_pso(token);
         if self.host_pipeline != pso.as_raw() as usize {
             let list_id = list.id();
@@ -10493,8 +10505,12 @@ impl State {
         inc_dispatched();
         if x != 0 && y != 0 && z != 0 {
             if crate::rrraw::armed() {
-                self.raw_dispatched(list, p);
-            } else if crate::rrraw::state::watching() {
+                if !crate::pipeline::host::raw_hash_cache_enabled() || self.raw_binding.is_some() {
+                    self.raw_dispatched(list, p);
+                }
+            } else if crate::rrraw::state::watching()
+                && (!crate::pipeline::host::raw_hash_cache_enabled() || p.raw_cache.watched_candidate)
+            {
                 Self::raw_watched(list, p);
             }
         }
@@ -10569,7 +10585,12 @@ impl State {
     #[cold]
     fn raw_trace_drawn(&self, list: &HostList) {
         let Some(p) = crate::pipeline::peek_host_pipeline(self.pipeline as This) else { return };
-        if crate::rrraw::trace_stages(p.raw_programs()) {
+        let is_trace = if crate::pipeline::host::raw_hash_cache_enabled() {
+            p.raw_cache.trace_stages
+        } else {
+            crate::rrraw::trace_stages(p.raw_programs())
+        };
+        if is_trace {
             let viewport = self.viewports.first().map(|v| [v.TopLeftX, v.TopLeftY, v.Width, v.Height]);
             crate::rrraw::behind_program(self.raw_title_views(false, p), || {
                 crate::rrraw::trace_drawn(list, viewport, &|slot, dwords| self.raw_title_view(false, slot, dwords));
@@ -15506,7 +15527,8 @@ impl State {
         // Zero-GS rectangle pipelines expand counts `3 -> 6` directly into a
         // triangle list without VB expansion; GS rectangle pipelines draw the
         // title's 3 vertices as they are; others fall back to CPU VB expansion.
-        let rect_mode = prepared.unwrap_or(crate::pipeline::host::RectMode::None);
+        let (rect_mode, raw_trace_match) =
+            prepared.unwrap_or((crate::pipeline::host::RectMode::None, false));
         let cpu_rects = ready && self.topology == RECTANGLES && rect_mode == crate::pipeline::host::RectMode::None;
         let expand_rects = self.topology == RECTANGLES && rect_mode == crate::pipeline::host::RectMode::ExpandTriangles;
         let ran = ready && (!cpu_rects || self.rectangles(list, vertices, first));
@@ -15553,7 +15575,11 @@ impl State {
             #[cfg(feature = "diagnostics")]
             self.note_views(list, false, None);
             inc_drawn();
-            if crate::rrraw::armed() && vertices == 3 && instances == 1 {
+            if crate::rrraw::armed()
+                && vertices == 3
+                && instances == 1
+                && (!crate::pipeline::host::raw_hash_cache_enabled() || raw_trace_match)
+            {
                 self.raw_trace_drawn(list);
             }
         }
@@ -16168,8 +16194,23 @@ impl State {
         }
         // Whether the card will find anything to do in it, from what it runs. A pipeline of its
         // own, so ahead of the title's.
-        let raw_program = (kind == DISPATCH && (crate::rrraw::armed() || crate::rrraw::state::watching()))
-            .then(|| p.raw_program()).flatten();
+        let raw_program = if kind == DISPATCH {
+            if crate::pipeline::host::raw_hash_cache_enabled() {
+                if crate::rrraw::armed() {
+                    p.raw_cache.role_candidate.then_some(p.raw_cache.program).flatten()
+                } else if crate::rrraw::state::watching() {
+                    p.raw_cache.watched_candidate.then_some(p.raw_cache.program).flatten()
+                } else {
+                    None
+                }
+            } else if crate::rrraw::armed() || crate::rrraw::state::watching() {
+                p.raw_program()
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let raw_gate = raw_program.and_then(|program| {
             let (stride, records) = match parts {
                 Some(_) => (crate::indirect::PART_BYTES as u32, active_parts),
@@ -16828,8 +16869,18 @@ impl Built {
     /// Prepares `owing` and `owed` for a fresh (non-carried) build or retake.
     #[inline]
     fn reset_owing(&mut self) {
+        let need = self.words.len().div_ceil(64);
+        if self.owing.len() == need {
+            if self.owed == 0 {
+                debug_assert!(self.owing.iter().all(|&w| w == 0));
+                return;
+            }
+            self.owing.fill(0);
+            self.owed = 0;
+            return;
+        }
         self.owing.clear();
-        self.owing.resize(self.words.len().div_ceil(64), 0);
+        self.owing.resize(need, 0);
         self.owed = 0;
     }
 

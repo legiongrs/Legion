@@ -217,6 +217,52 @@ fn parse_d16_bias(raw: Option<&str>) -> bool {
     raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
 }
 
+/// `LEGION_RAW_HASH_CACHE`: precomputes parsed shader hashes and static raw-reflection
+/// predicates once at `HostPipeline::new()` instead of re-parsing 16-digit hex strings
+/// on every draw, dispatch, and ExecuteIndirect when Raw Reflections is active.
+fn parse_raw_hash_cache(raw: Option<&str>) -> bool {
+    parse_d16_bias(raw)
+}
+
+#[inline]
+pub(crate) fn raw_hash_cache_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_raw_hash_cache(std::env::var("LEGION_RAW_HASH_CACHE").ok().as_deref());
+        if on {
+            tracing::info!(
+                "legion: precomputed HostPipeline raw-reflection hash cache enabled (LEGION_RAW_HASH_CACHE=on)"
+            );
+        }
+        on
+    })
+}
+
+/// Precomputed raw-reflection metadata derived once from immutable stage hashes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RawPipelineCache {
+    pub(crate) program: Option<u64>,
+    pub(crate) trace_stages: bool,
+    pub(crate) role_candidate: bool,
+    pub(crate) watched_candidate: bool,
+}
+
+impl RawPipelineCache {
+    pub(crate) fn from_hashes(hashes: impl Iterator<Item = u64> + Clone) -> Self {
+        let mut iter = hashes.clone();
+        let program = iter.next();
+        let trace_stages = crate::rrraw::trace_stages(hashes);
+        let role_candidate = program.is_some_and(crate::rrraw::state::has_static_role);
+        let watched_candidate = program.is_some_and(crate::rrraw::state::is_watched_program);
+        Self {
+            program,
+            trace_stages,
+            role_candidate,
+            watched_candidate,
+        }
+    }
+}
+
 fn d16_bias_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -1170,6 +1216,8 @@ pub(crate) struct HostPipeline {
     pub(crate) indirect: crate::indirect::PipelineFlags,
     /// The raw reflection form of one of Beer RR's five programs.
     pub(crate) raw: Option<Box<super::rr_raw::RawSibling>>,
+    /// Precomputed raw-reflection program hash and static predicates (`LEGION_RAW_HASH_CACHE`).
+    pub(crate) raw_cache: RawPipelineCache,
     /// Whether any thread has finished binding the PSO yet ([`FirstBind`]).
     pub(crate) first_bind: FirstBind,
     pub(crate) static_data_params: u64,
@@ -1539,8 +1587,11 @@ impl HostPipeline {
             [stage] if built.compute => super::rr_raw::RawSibling::of(stage, &built.root),
             _ => None,
         };
+        let raw_cache = RawPipelineCache::from_hashes(
+            built.stages.iter().filter_map(super::rr_raw::program_of),
+        );
         Some(HostPipeline {
-            built, indirect, raw, first_bind: FirstBind::default(), static_data_params, rtas_params, view_uses, share_inputs,
+            built, indirect, raw, raw_cache, first_bind: FirstBind::default(), static_data_params, rtas_params, view_uses, share_inputs,
         })
     }
 }
@@ -1552,8 +1603,13 @@ impl HostPipeline {
         self.raw.as_ref().and_then(|raw| raw.bound(token)).unwrap_or(&self.pso)
     }
 
+    #[inline]
     pub(crate) fn raw_program(&self) -> Option<u64> {
-        self.raw_programs().next()
+        if raw_hash_cache_enabled() {
+            self.raw_cache.program
+        } else {
+            self.raw_programs().next()
+        }
     }
 
     pub(crate) fn raw_programs(&self) -> impl Iterator<Item = u64> + Clone + '_ {
@@ -4019,5 +4075,48 @@ pub(super) mod tests {
         assert_eq!(g2.rasterizer.DepthBias, 1792);
         g2.apply_d16_bias(false);
         assert_eq!(g2.rasterizer.DepthBias, 7);
+    }
+
+    #[test]
+    fn legion_raw_hash_cache_matches_unparsed_stages_and_predicates() {
+        assert!(!parse_raw_hash_cache(None));
+        assert!(!parse_raw_hash_cache(Some("0")));
+        assert!(!parse_raw_hash_cache(Some("off")));
+        assert!(parse_raw_hash_cache(Some("on")));
+        assert!(parse_raw_hash_cache(Some("1")));
+        assert!(parse_raw_hash_cache(Some("TRUE")));
+
+        // 1. Ordinary compute shader: none of the raw predicates fire.
+        let ordinary = RawPipelineCache::from_hashes([0x5701_473f_4641_b30f_u64].into_iter());
+        assert_eq!(ordinary.program, Some(0x5701_473f_4641_b30f));
+        assert!(!ordinary.trace_stages);
+        assert!(!ordinary.role_candidate);
+        assert!(!ordinary.watched_candidate);
+
+        // 2. Empty / unparseable stage hashes produce None + all false.
+        let empty = RawPipelineCache::from_hashes(std::iter::empty());
+        assert_eq!(empty, RawPipelineCache::default());
+
+        // 3. Reflection role compute shaders (e.g. OPAQUE is both a role and a watched trace).
+        let opaque = RawPipelineCache::from_hashes([crate::rrraw::state::OPAQUE].into_iter());
+        assert_eq!(opaque.program, Some(crate::rrraw::state::OPAQUE));
+        assert!(!opaque.trace_stages);
+        assert!(opaque.role_candidate);
+        assert!(opaque.watched_candidate);
+
+        // 4. Stock-only compute shader: role candidate, not watched.
+        let stock_only = RawPipelineCache::from_hashes([crate::rrraw::state::STOCK_ONLY[0]].into_iter());
+        assert_eq!(stock_only.program, Some(crate::rrraw::state::STOCK_ONLY[0]));
+        assert!(stock_only.role_candidate);
+        assert!(!stock_only.watched_candidate);
+
+        // 5. Drawn reflection trace VS+PS pair matches trace_stages identically.
+        let trace_pair = [0x90a3_0d11_0559_2747_u64, 0x0580_92f3_64c4_c47f_u64];
+        let cached_trace = RawPipelineCache::from_hashes(trace_pair.into_iter());
+        assert_eq!(cached_trace.trace_stages, crate::rrraw::trace_stages(trace_pair.into_iter()));
+        let wrong_pair = [0x90a3_0d11_0559_2747_u64, 0x1111_2222_3333_4444_u64];
+        let cached_wrong = RawPipelineCache::from_hashes(wrong_pair.into_iter());
+        assert_eq!(cached_wrong.trace_stages, crate::rrraw::trace_stages(wrong_pair.into_iter()));
+        assert!(!cached_wrong.trace_stages);
     }
 }

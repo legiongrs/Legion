@@ -900,6 +900,16 @@ impl BeerWork {
             if self.stamp_logged.replace(verdict) == Some(verdict) {
                 return;
             }
+            if quiet_verdict_enabled()
+                && !should_emit_quiet_verdict(
+                    &LAST_QUIET_VERDICT,
+                    &QUIET_VERDICT_SUPPRESSED,
+                    verdict,
+                    self.completed.siblings,
+                )
+            {
+                return;
+            }
             tracing::info!(
                 frame = self.frame.sequence, generation = self.frame.generation,
                 serial = self.frame.id, matched, raw, energy = self.completed.energy,
@@ -910,6 +920,54 @@ impl BeerWork {
             );
         }
     }
+}
+
+/// `LEGION_QUIET_VERDICT`: deduplicates repeated healthy `LARP_RR_RAW_STAMP_VERDICT`
+/// `INFO` log lines across consecutive frames (emitting on first frame, any state
+/// change, every fault/mismatch, and a heartbeat every 1800 healthy frames).
+const QUIET_VERDICT_HEARTBEAT: u64 = 1800;
+static LAST_QUIET_VERDICT: AtomicU64 = AtomicU64::new(u64::MAX);
+static QUIET_VERDICT_SUPPRESSED: AtomicU64 = AtomicU64::new(0);
+
+fn parse_quiet_verdict(raw: Option<&str>) -> bool {
+    raw.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+#[inline]
+fn quiet_verdict_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_quiet_verdict(std::env::var("LEGION_QUIET_VERDICT").ok().as_deref());
+        if on {
+            tracing::info!(
+                heartbeat = QUIET_VERDICT_HEARTBEAT,
+                "legion: deduplicated raw-reflection stamp verdict logs enabled (LEGION_QUIET_VERDICT=on)"
+            );
+        }
+        on
+    })
+}
+
+fn should_emit_quiet_verdict(
+    last: &AtomicU64,
+    suppressed: &AtomicU64,
+    verdict: (bool, bool, u32, u32),
+    _siblings: u8,
+) -> bool {
+    const HEALTHY_KEY: u64 = 1;
+    let (matched, raw, layers_ok, layers_attempted) = verdict;
+    let healthy = matched && raw && layers_ok == layers_attempted;
+    if !healthy {
+        last.store(0, Relaxed);
+        suppressed.store(0, Relaxed);
+        return true;
+    }
+    if last.swap(HEALTHY_KEY, Relaxed) != HEALTHY_KEY {
+        suppressed.store(0, Relaxed);
+        return true;
+    }
+    let count = suppressed.fetch_add(1, Relaxed) + 1;
+    count % QUIET_VERDICT_HEARTBEAT == 0
 }
 
 /// How many frames in a row may go wrong while the title hands its reflections on unfiltered
@@ -1461,9 +1519,15 @@ pub(crate) fn watching() -> bool {
     WATCHING.load(Relaxed)
 }
 
+/// Whether `program` is one of the static reflection filters or traces watched after raw reflections end.
+#[inline]
+pub(crate) fn is_watched_program(program: u64) -> bool {
+    FILTERS.contains(&program) || TRACES.contains(&program)
+}
+
 /// Whether it matters that `program` ran.
 pub(crate) fn watched(program: u64) -> bool {
-    watching() && (FILTERS.contains(&program) || TRACES.contains(&program))
+    watching() && is_watched_program(program)
 }
 
 /// The title dispatched `program`, one that is [`watched`], on `list`: it counts once the card has
@@ -3043,6 +3107,12 @@ fn count_stray(chain: &Chain, observed: Option<u32>, was_tainted: bool) {
     }
 }
 
+/// Whether `program` has a static role in the raw reflection chain, independent of whether the boot is armed.
+#[inline]
+pub(crate) fn has_static_role(program: u64) -> bool {
+    role_in(program, &STOCK_ONLY).is_some()
+}
+
 /// What the program with this hash means to the raw chain; none on an unarmed boot and for every other program.
 pub fn role_of(program: u64) -> Option<Role> {
     if !armed() {
@@ -3889,6 +3959,38 @@ pub(crate) mod tests {
         }
         work.log_stamp_verdict();
         assert_eq!(work.stamp_logged, Some((true, true, 1, 2)));
+    }
+
+    #[test]
+    fn legion_quiet_verdict_deduplicates_healthy_frames_and_keeps_faults() {
+        assert!(!parse_quiet_verdict(None));
+        assert!(!parse_quiet_verdict(Some("0")));
+        assert!(!parse_quiet_verdict(Some("off")));
+        assert!(parse_quiet_verdict(Some("on")));
+        assert!(parse_quiet_verdict(Some("1")));
+
+        let last = AtomicU64::new(u64::MAX);
+        let sup = AtomicU64::new(0);
+        let ok = (true, true, 1, 1);
+
+        // First healthy frame always logs.
+        assert!(should_emit_quiet_verdict(&last, &sup, ok, 25));
+        // Consecutive healthy frames (even as water enters/leaves view: siblings 25 <-> 29,
+        // layers 1/1 <-> 2/2) stay suppressed until the periodic heartbeat.
+        for i in 1..QUIET_VERDICT_HEARTBEAT {
+            let (v, sib) = if i % 2 == 0 { (ok, 25) } else { ((true, true, 2, 2), 29) };
+            assert!(!should_emit_quiet_verdict(&last, &sup, v, sib));
+        }
+        assert!(should_emit_quiet_verdict(&last, &sup, ok, 25));
+
+        // Any mismatch, raw=false fallback, or blocked layer ALWAYS logs immediately.
+        assert!(should_emit_quiet_verdict(&last, &sup, (false, true, 1, 1), 29));
+        assert!(should_emit_quiet_verdict(&last, &sup, (false, true, 1, 1), 29));
+        assert!(should_emit_quiet_verdict(&last, &sup, (true, false, 1, 1), 25));
+        assert!(should_emit_quiet_verdict(&last, &sup, (true, true, 1, 2), 29));
+        // Recovery back to healthy logs immediately, then suppresses again.
+        assert!(should_emit_quiet_verdict(&last, &sup, ok, 25));
+        assert!(!should_emit_quiet_verdict(&last, &sup, (true, true, 2, 2), 29));
     }
 
     #[test]

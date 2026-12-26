@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const TITLE_ID: &str = "7952987A";
-pub const LAUNCHER_VERSION: &str = "0.6.0";
+pub const LAUNCHER_VERSION: &str = "0.7.0";
 pub const UPSTREAM_BASE: &str = "VODKA v0.9.1";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -30,6 +30,14 @@ pub struct LauncherConfig {
     pub raw_reflections: bool,
     pub reflex: String,
     pub texture_detail: String,
+    pub texture_sharpness: String,
+    pub anisotropic_filtering: bool,
+    pub full_reflections: bool,
+    pub color_filter: String,
+    pub rain_fix: bool,
+    pub depth_of_field: bool,
+    pub gi_quality: String,
+    pub gpu_detail_tier: String,
     pub motion_blur: String,
     pub first_person: String,
 
@@ -52,6 +60,11 @@ pub struct LauncherConfig {
     pub legion_xell_sleep_off: bool,
     pub legion_xefg_hysteresis: bool,
     pub legion_d16_bias: bool,
+    pub legion_raw_hash_cache: bool,
+    pub legion_owned_tls_cache: bool,
+    pub legion_shadow_mru: bool,
+    pub legion_quiet_verdict: bool,
+    pub hitch_threshold_ms: String,
     pub large_pages: bool,
 
     // Core runtime knobs
@@ -83,7 +96,15 @@ impl Default for LauncherConfig {
             ray_reconstruction: false,
             raw_reflections: false,
             reflex: "boost".into(),
-            texture_detail: "default".into(),
+            texture_detail: "full".into(),
+            texture_sharpness: "sharp".into(),
+            anisotropic_filtering: true,
+            full_reflections: true,
+            color_filter: "0%".into(),
+            rain_fix: true,
+            depth_of_field: true,
+            gi_quality: "default".into(),
+            gpu_detail_tier: "default".into(),
             motion_blur: "off".into(),
             first_person: "off".into(),
 
@@ -104,6 +125,11 @@ impl Default for LauncherConfig {
             legion_xell_sleep_off: true,
             legion_xefg_hysteresis: true,
             legion_d16_bias: true,
+            legion_raw_hash_cache: true,
+            legion_owned_tls_cache: true,
+            legion_shadow_mru: true,
+            legion_quiet_verdict: true,
+            hitch_threshold_ms: "120".into(),
             large_pages: false,
 
             kept_mips_mb: "1024".into(),
@@ -195,37 +221,71 @@ impl LauncherConfig {
     }
 
     pub fn absorb_settings_ini(&mut self, ini: &str) {
-        let mut in_picture = false;
+        let mut section = "";
+        let mut saw_gpu_high = false;
+        let mut saw_gpu_ultra = false;
         for line in ini.lines() {
             let clean = line.split(';').next().unwrap_or("").trim();
             if clean.is_empty() {
                 continue;
             }
             if clean.starts_with('[') && clean.ends_with(']') {
-                in_picture = clean.eq_ignore_ascii_case("[picture]");
-                continue;
-            }
-            if !in_picture {
+                section = if clean.eq_ignore_ascii_case("[picture]") {
+                    "picture"
+                } else if clean.eq_ignore_ascii_case("[untested]") {
+                    "untested"
+                } else {
+                    ""
+                };
                 continue;
             }
             if let Some((k, v)) = clean.split_once('=') {
                 let key = k.trim().to_ascii_lowercase();
                 let val = v.trim().to_ascii_lowercase();
-                match key.as_str() {
-                    "upscaler" => self.upscaler = val,
-                    "upscaler_mode" => self.upscaler_mode = val,
-                    "upscaler_sharpening" => self.upscaler_sharpening = val,
-                    "frame_generation" => self.frame_generation = val,
-                    "frame_generator" => self.frame_generator = val,
-                    "ray_reconstruction" => self.ray_reconstruction = matches!(val.as_str(), "on" | "1" | "true"),
-                    "raw_reflections" => self.raw_reflections = matches!(val.as_str(), "on" | "1" | "true"),
-                    "reflex" => self.reflex = val,
-                    "texture_detail" => self.texture_detail = val,
-                    "motion_blur" => self.motion_blur = val,
-                    "first_person" => self.first_person = val,
+                match section {
+                    "picture" => match key.as_str() {
+                        "upscaler" => self.upscaler = val,
+                        "upscaler_mode" => self.upscaler_mode = val,
+                        "upscaler_sharpening" => self.upscaler_sharpening = val,
+                        "frame_generation" => self.frame_generation = val,
+                        "frame_generator" => self.frame_generator = val,
+                        "ray_reconstruction" => self.ray_reconstruction = matches!(val.as_str(), "on" | "1" | "true"),
+                        "raw_reflections" => self.raw_reflections = matches!(val.as_str(), "on" | "1" | "true"),
+                        "reflex" => self.reflex = val,
+                        "texture_detail" => {
+                            self.texture_detail = if val == "default" { "full".into() } else { val };
+                        }
+                        "texture_sharpness" => self.texture_sharpness = val,
+                        "anisotropic_filtering" => self.anisotropic_filtering = !matches!(val.as_str(), "off" | "0" | "false"),
+                        "full_reflections" => self.full_reflections = matches!(val.as_str(), "on" | "1" | "true"),
+                        "color_filter" => self.color_filter = val,
+                        "rain_fix" => self.rain_fix = !matches!(val.as_str(), "off" | "0" | "false"),
+                        "depth_of_field" => self.depth_of_field = !matches!(val.as_str(), "off" | "0" | "false"),
+                        "motion_blur" => self.motion_blur = val,
+                        "first_person" => self.first_person = val,
+                        _ => {}
+                    },
+                    "untested" => match key.as_str() {
+                        "global_illumination_quality" if matches!(val.as_str(), "high" | "ultra" | "default") => {
+                            self.gi_quality = val;
+                        }
+                        "directional_shadow_quality" | "pom_quality" | "water_quality" => {
+                            if val == "ultra" {
+                                saw_gpu_ultra = true;
+                            } else if val == "high" {
+                                saw_gpu_high = true;
+                            }
+                        }
+                        _ => {}
+                    },
                     _ => {}
                 }
             }
+        }
+        if saw_gpu_ultra {
+            self.gpu_detail_tier = "ultra".into();
+        } else if saw_gpu_high {
+            self.gpu_detail_tier = "high".into();
         }
     }
 
@@ -338,6 +398,13 @@ impl LauncherConfig {
         push(&mut env, "LEGION_XELL_SLEEP", if self.legion_xell_sleep_off { "off" } else { "on" }.into());
         push(&mut env, "LEGION_XEFG_HYSTERESIS", if self.legion_xefg_hysteresis { "on" } else { "off" }.into());
         push(&mut env, "LEGION_D16_BIAS", if self.legion_d16_bias { "on" } else { "off" }.into());
+        push(&mut env, "LEGION_RAW_HASH_CACHE", if self.legion_raw_hash_cache { "on" } else { "off" }.into());
+        push(&mut env, "LEGION_OWNED_TLS_CACHE", if self.legion_owned_tls_cache { "on" } else { "off" }.into());
+        push(&mut env, "LEGION_SHADOW_MRU", if self.legion_shadow_mru { "on" } else { "off" }.into());
+        push(&mut env, "LEGION_QUIET_VERDICT", if self.legion_quiet_verdict { "on" } else { "off" }.into());
+        if !self.hitch_threshold_ms.trim().is_empty() && self.hitch_threshold_ms != "default" {
+            push(&mut env, "LARP_HITCH_MS", self.hitch_threshold_ms.trim().to_string());
+        }
         if self.large_pages {
             push(&mut env, "MIMALLOC_ALLOW_LARGE_OS_PAGES", "1".into());
         }
@@ -346,12 +413,76 @@ impl LauncherConfig {
     }
 }
 
-/// Updates only the `[picture]` keys managed by the launcher while keeping every
-/// comment and every `[untested]` / custom key intact.
+/// GPU-only `[untested]` keys managed by Legion visual presets.
+/// Strictly excludes CPU draw-call knobs (`lod_scale`, `grass_lod`, `small_cull_threshold`)
+/// and `rt_local_shadows` (which scales BVH instance lists 1 -> 33 on Series S).
+const MANAGED_GPU_UNTESTED_KEYS: &[&str] = &[
+    "global_illumination_quality",
+    "directional_shadow_quality",
+    "shadow_soft_shadows",
+    "water_quality",
+    "water_lighting_quality",
+    "water_reflection_res_x",
+    "water_reflection_res_y",
+    "water_reflection_ssr",
+    "volumetrics_quality",
+    "volumetrics_lighting_quality",
+    "pom_quality",
+    "tessellation",
+    "subsurface_scatter_quality",
+    "alpha_transmission",
+    "mirror_quality",
+];
+
+fn gpu_untested_updates(cfg: &LauncherConfig) -> BTreeMap<&'static str, String> {
+    let mut m = BTreeMap::new();
+    match cfg.gpu_detail_tier.as_str() {
+        "high" => {
+            m.insert("directional_shadow_quality", "high".into());
+            m.insert("shadow_soft_shadows", "high".into());
+            m.insert("water_quality", "high".into());
+            m.insert("water_reflection_ssr", "on".into());
+            m.insert("volumetrics_quality", "high".into());
+            m.insert("pom_quality", "high".into());
+            m.insert("subsurface_scatter_quality", "high".into());
+            m.insert("alpha_transmission", "high".into());
+            m.insert("mirror_quality", "high".into());
+        }
+        "ultra" => {
+            m.insert("directional_shadow_quality", "ultra".into());
+            m.insert("shadow_soft_shadows", "ultra".into());
+            m.insert("water_quality", "ultra".into());
+            m.insert("water_lighting_quality", "ultra".into());
+            m.insert("water_reflection_res_x", "1024".into());
+            m.insert("water_reflection_res_y", "512".into());
+            m.insert("water_reflection_ssr", "on".into());
+            m.insert("volumetrics_quality", "ultra".into());
+            m.insert("volumetrics_lighting_quality", "high".into());
+            m.insert("pom_quality", "ultra".into());
+            m.insert("tessellation", "high".into());
+            m.insert("subsurface_scatter_quality", "ultra".into());
+            m.insert("alpha_transmission", "ultra".into());
+            m.insert("mirror_quality", "ultra".into());
+        }
+        _ => {}
+    }
+    if matches!(cfg.gi_quality.as_str(), "high" | "ultra") {
+        m.insert("global_illumination_quality", cfg.gi_quality.clone());
+    }
+    m
+}
+
+/// Updates only the `[picture]` keys and managed GPU-only `[untested]` keys
+/// while keeping every comment and every user/CPU `[untested]` key intact.
 pub fn merge_picture_settings(existing: &str, cfg: &LauncherConfig) -> String {
     let mut updates: BTreeMap<&'static str, String> = BTreeMap::new();
     let rr_on = cfg.ray_reconstruction || cfg.raw_reflections;
     let upscaler = if cfg.raw_reflections { "dlss".to_string() } else { cfg.upscaler.clone() };
+    let tex_detail = if cfg.texture_detail == "default" {
+        "full".to_string()
+    } else {
+        cfg.texture_detail.clone()
+    };
     updates.insert("frame_rate", "60".into());
     updates.insert("upscaler", upscaler);
     updates.insert("upscaler_mode", cfg.upscaler_mode.clone());
@@ -361,50 +492,89 @@ pub fn merge_picture_settings(existing: &str, cfg: &LauncherConfig) -> String {
     updates.insert("frame_generation", cfg.frame_generation.clone());
     updates.insert("frame_generator", cfg.frame_generator.clone());
     updates.insert("reflex", cfg.reflex.clone());
-    updates.insert("texture_detail", cfg.texture_detail.clone());
+    updates.insert("texture_detail", tex_detail);
+    updates.insert("texture_sharpness", cfg.texture_sharpness.clone());
+    updates.insert("anisotropic_filtering", if cfg.anisotropic_filtering { "on" } else { "off" }.into());
+    updates.insert("full_reflections", if cfg.full_reflections { "on" } else { "off" }.into());
+    updates.insert("color_filter", cfg.color_filter.clone());
+    updates.insert("rain_fix", if cfg.rain_fix { "on" } else { "off" }.into());
+    updates.insert("depth_of_field", if cfg.depth_of_field { "on" } else { "off" }.into());
     updates.insert("motion_blur", cfg.motion_blur.clone());
     updates.insert("first_person", cfg.first_person.clone());
 
+    let gpu_updates = gpu_untested_updates(cfg);
+
     if existing.trim().is_empty() {
-        let mut out = String::from(
-            "; Managed by Legion Launcher v0.6.0 (base VODKA v0.9.1)\r\n\r\n[picture]\r\n",
+        let mut out = format!(
+            "; Managed by Legion Launcher v{LAUNCHER_VERSION} (base {UPSTREAM_BASE})\r\n\r\n[picture]\r\n"
         );
         for (k, v) in &updates {
             out.push_str(&format!("{k} = {v}\r\n"));
+        }
+        if !gpu_updates.is_empty() {
+            out.push_str("\r\n[untested]\r\n");
+            for (k, v) in &gpu_updates {
+                out.push_str(&format!("{k} = {v}\r\n"));
+            }
         }
         return out;
     }
 
     let mut out = Vec::new();
-    let mut in_picture = false;
+    let mut section = "";
     let mut saw_picture = false;
-    let mut written: Vec<&'static str> = Vec::new();
+    let mut saw_untested = false;
+    let mut written_pic: Vec<&'static str> = Vec::new();
+    let mut written_gpu: Vec<&'static str> = Vec::new();
 
     for raw_line in existing.lines() {
         let clean = raw_line.split(';').next().unwrap_or("").trim();
         if clean.starts_with('[') && clean.ends_with(']') {
-            if in_picture {
-                // Flush remaining [picture] keys before next section
+            if section == "picture" {
                 for (k, v) in &updates {
-                    if !written.contains(k) {
+                    if !written_pic.contains(k) {
                         out.push(format!("{k} = {v}"));
-                        written.push(k);
+                        written_pic.push(k);
+                    }
+                }
+            } else if section == "untested" {
+                for (k, v) in &gpu_updates {
+                    if !written_gpu.contains(k) {
+                        out.push(format!("{k} = {v}"));
+                        written_gpu.push(k);
                     }
                 }
             }
-            in_picture = clean.eq_ignore_ascii_case("[picture]");
-            if in_picture {
+            if clean.eq_ignore_ascii_case("[picture]") {
+                section = "picture";
                 saw_picture = true;
+            } else if clean.eq_ignore_ascii_case("[untested]") {
+                section = "untested";
+                saw_untested = true;
+            } else {
+                section = "";
             }
             out.push(raw_line.to_string());
             continue;
         }
-        if in_picture {
+        if section == "picture" {
             if let Some((k, _)) = clean.split_once('=') {
                 let key_l = k.trim().to_ascii_lowercase();
                 if let Some((&canon, new_val)) = updates.iter().find(|(uk, _)| **uk == key_l) {
                     out.push(format!("{canon} = {new_val}"));
-                    written.push(canon);
+                    written_pic.push(canon);
+                    continue;
+                }
+            }
+        } else if section == "untested" {
+            if let Some((k, _)) = clean.split_once('=') {
+                let key_l = k.trim().to_ascii_lowercase();
+                if MANAGED_GPU_UNTESTED_KEYS.iter().any(|&mk| mk == key_l) {
+                    if let Some((&canon, new_val)) = gpu_updates.iter().find(|(uk, _)| **uk == key_l) {
+                        out.push(format!("{canon} = {new_val}"));
+                        written_gpu.push(canon);
+                    }
+                    // Otherwise omit managed key when user switched back to Console Default.
                     continue;
                 }
             }
@@ -412,14 +582,23 @@ pub fn merge_picture_settings(existing: &str, cfg: &LauncherConfig) -> String {
         out.push(raw_line.to_string());
     }
 
-    if in_picture {
+    if section == "picture" {
         for (k, v) in &updates {
-            if !written.contains(k) {
+            if !written_pic.contains(k) {
                 out.push(format!("{k} = {v}"));
-                written.push(k);
+                written_pic.push(k);
             }
         }
-    } else if !saw_picture {
+    } else if section == "untested" {
+        for (k, v) in &gpu_updates {
+            if !written_gpu.contains(k) {
+                out.push(format!("{k} = {v}"));
+                written_gpu.push(k);
+            }
+        }
+    }
+
+    if !saw_picture {
         let mut prefix = vec!["[picture]".to_string()];
         for (k, v) in &updates {
             prefix.push(format!("{k} = {v}"));
@@ -427,6 +606,13 @@ pub fn merge_picture_settings(existing: &str, cfg: &LauncherConfig) -> String {
         prefix.push(String::new());
         prefix.extend(out);
         out = prefix;
+    }
+    if !saw_untested && !gpu_updates.is_empty() {
+        out.push(String::new());
+        out.push("[untested]".to_string());
+        for (k, v) in &gpu_updates {
+            out.push(format!("{k} = {v}"));
+        }
     }
 
     let mut res = out.join("\r\n");
@@ -618,17 +804,39 @@ mod tests {
 
     #[test]
     fn merge_picture_preserves_untested_and_comments() {
-        let orig = "; Header comment\r\n[picture]\r\nupscaler = dlss\r\nupscaler_mode = balanced\r\n\r\n[untested]\r\nlod_scale = 0.5\r\ngrass_lod = 0.5\r\n";
+        let orig = "; Header comment\r\n[picture]\r\nupscaler = dlss\r\nupscaler_mode = balanced\r\n\r\n[untested]\r\nlod_scale = 0.5\r\ngrass_lod = 0.5\r\nsmall_cull_threshold = 2\r\n";
         let mut cfg = LauncherConfig::default();
         cfg.upscaler_mode = "quality".into();
         cfg.frame_generation = "2x".into();
+        cfg.gi_quality = "ultra".into();
+        cfg.gpu_detail_tier = "high".into();
+        cfg.color_filter = "25%".into();
         let merged = merge_picture_settings(orig, &cfg);
         assert!(merged.contains("; Header comment"));
         assert!(merged.contains("upscaler_mode = quality"));
         assert!(merged.contains("frame_generation = 2x"));
+        assert!(merged.contains("texture_detail = full"));
+        assert!(merged.contains("anisotropic_filtering = on"));
+        assert!(merged.contains("full_reflections = on"));
+        assert!(merged.contains("color_filter = 25%"));
         assert!(merged.contains("[untested]"));
         assert!(merged.contains("lod_scale = 0.5"));
         assert!(merged.contains("grass_lod = 0.5"));
+        assert!(merged.contains("small_cull_threshold = 2"));
+        assert!(merged.contains("global_illumination_quality = ultra"));
+        assert!(merged.contains("directional_shadow_quality = high"));
+        assert!(merged.contains("pom_quality = high"));
+        assert!(!merged.contains("rt_local_shadows"), "must never mutate CPU-heavy rt_local_shadows");
+
+        // Switching back to console default removes managed GPU keys while preserving CPU cuts.
+        cfg.gi_quality = "default".into();
+        cfg.gpu_detail_tier = "default".into();
+        let reverted = merge_picture_settings(&merged, &cfg);
+        assert!(reverted.contains("lod_scale = 0.5"));
+        assert!(reverted.contains("grass_lod = 0.5"));
+        assert!(reverted.contains("small_cull_threshold = 2"));
+        assert!(!reverted.contains("global_illumination_quality"));
+        assert!(!reverted.contains("directional_shadow_quality"));
     }
 
     #[test]
@@ -647,6 +855,11 @@ mod tests {
         assert!(has("LEGION_XELL_SLEEP", "off"));
         assert!(has("LEGION_XEFG_HYSTERESIS", "on"));
         assert!(has("LEGION_D16_BIAS", "on"));
+        assert!(has("LEGION_RAW_HASH_CACHE", "on"));
+        assert!(has("LEGION_OWNED_TLS_CACHE", "on"));
+        assert!(has("LEGION_SHADOW_MRU", "on"));
+        assert!(has("LEGION_QUIET_VERDICT", "on"));
+        assert!(has("LARP_HITCH_MS", "120"));
         assert!(has("LEGION_ASYNC_SAVES", "on"));
         assert!(has("LEGION_HIRES_SLEEP", "on"));
         assert!(has("LEGION_CARD_HEAP_AHEAD", "on"));
